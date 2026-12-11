@@ -338,8 +338,8 @@ def render_all() -> list[Path]:
                 ],
             ],
             footnote=(
-                "Note: Thinking-off scored 15.30 / 16 = 95.625% (not copied from Golden v2's 296.42 / 310 = 95.62%) and varied from 3,461 to 4,702 tokens "
-                "across runs under 8-worker continuous batching; binary pass rate tied at 13 / 16 (81.25%)."
+                "Note: Thinking-off scored 15.30 / 16 = 95.625% (distinct from Golden v2's 296.42 / 310 = 95.62%); "
+                "binary pass rate tied at 13 / 16 (81.25%)."
             ),
         )
     )
