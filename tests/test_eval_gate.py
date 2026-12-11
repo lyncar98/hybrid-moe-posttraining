@@ -255,5 +255,67 @@ def test_v3_nvfp4_production_profile_passes_powered_gate_and_quantization_parity
     assert gate["target_ci_excludes_zero"] is True
     by_name = {s["name"]: s for s in gate["suites"]}
     assert by_name["paired_bounded_eos_hygiene_v3"]["mcnemar_exact_p"] < 1e-7
+    assert by_name["eos_and_decree_gated_matched_47_v3"]["mcnemar_exact_p"] < 1e-6
     assert by_name["heldout_mineduc_golden_310_v3"]["n"] == 310
+    assert by_name["canonical_ml_and_json_smoke_v3"]["role"] == "diagnostic"
+
+    parity = gate["structural"]["nvfp4_parity_audit"]
+    assert parity["n"] == 47
+    assert parity["within_single_item_noise"] is True
+    assert parity["resolution_regime"] == "coarse_smoke_non_inferiority"
+    assert gate["thinking_ablation"]["quality_verdict"] == "confounded_by_max_tokens_budget"
+
+
+def test_decree_citation_audit_and_grounded_grader_zero_fabricated_decrees_and_truncations():
+    # Base Qwen3.6-35B-A3B fabricated DS 418/2012 & DS 462/2022 while hitting positive keywords.
+    hallucinated = (
+        "Según el Decreto Supremo N° 418/2012 y el Decreto Supremo N° 462/2022, "
+        "además del Decreto 67/2018, el objetivo priorizado aborda evaluación formativa."
+    )
+    graded_bad = eval_gate.grade_grounded_response(0.96, hallucinated, eos_clean=True)
+    assert graded_bad["valid_decrees"] == ["67/2018"]
+    assert graded_bad["fabricated_decrees"] == ["418/2012", "462/2022"]
+    assert graded_bad["adjusted_score"] == 0.0
+    assert "fabricated_decree:418/2012,462/2022" in graded_bad["penalties"]
+
+    # Valid decree citation (`ds-614-2013` + `DS N° 83/2015`) that truncates mid-sentence -> 0.0 delivery score.
+    truncated_valid = (
+        "De acuerdo con el instrumento ds-614-2013 y el DS N° 83/2015 sobre DUA, la secuencia..."
+    )
+    graded_trunc = eval_gate.grade_grounded_response(1.0, truncated_valid, eos_clean=False)
+    assert graded_trunc["fabricated_decrees"] == []
+    assert graded_trunc["valid_decrees"] == ["614/2013", "83/2015"]
+    assert graded_trunc["adjusted_score"] == 0.0
+    assert graded_trunc["penalties"] == ["truncated_before_eos"]
+
+    # Clean EOS + valid statutory citations preserves full rubric credit.
+    graded_ok = eval_gate.grade_grounded_response(1.0, truncated_valid, eos_clean=True)
+    assert graded_ok["adjusted_score"] == 1.0
+    assert graded_ok["penalties"] == []
+
+
+def test_quantization_parity_and_thinking_budget_confounding_audits():
+    parity_47 = eval_gate.audit_quantization_parity(-0.0038, 47)
+    assert parity_47["passed"] is True
+    assert parity_47["single_item_step"] == 0.0213
+    assert parity_47["within_single_item_noise"] is True
+    assert parity_47["resolution_regime"] == "coarse_smoke_non_inferiority"
+
+    ablation = eval_gate.audit_thinking_ablation(
+        n_pairs=16,
+        max_tokens=2048,
+        off_score=0.9484,
+        off_eos_rate=1.0,
+        off_total_tokens=3461,
+        off_wall_s=6.69,
+        on_score=0.7578,
+        on_eos_rate=0.75,
+        on_total_tokens=16982,
+        on_wall_s=29.12,
+    )
+    assert ablation["on_truncated_items"] == 4
+    assert ablation["token_inflation_multiplier"] == 4.91
+    assert ablation["wall_latency_cost_multiplier"] == 4.35
+    assert ablation["quality_verdict"] == "confounded_by_max_tokens_budget"
+
 

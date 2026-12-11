@@ -68,12 +68,213 @@ class StructuralMetrics:
     base_think_tag_balanced_rate: float | None = None
     fp8_cosine_sim: float | None = None
     nvfp4_vs_bf16_delta: float | None = None
+    nvfp4_parity_n: int | None = None
     unauthorized_regime_leaks: int | None = None
     min_eos_clean_rate: float = 0.98
     min_think_tag_balanced_rate: float = 0.98
     min_fp8_cosine_sim: float = 0.999
     max_nvfp4_drop: float = 0.015
     max_unauthorized_regime_leaks: int = 0
+
+
+# Closed canonical registry of Chilean MINEDUC national curriculum decrees & core statutory anchors.
+# Used by `audit_decree_citations()` so positive-keyword graders do NOT reward responses that
+# spray plausible-sounding but fabricated decrees (e.g. Base Qwen3.6 inventing DS 418/2012 & DS 462/2022).
+CANONICAL_CHILE_MINEDUC_DECREES: frozenset[str] = frozenset(
+    {
+        "439/2012",  # Bases Curriculares 1°-6° Básico (core subjects)
+        "433/2012",  # Bases Curriculares 1°-6° Básico (Arts, PE, Orientation, Tech)
+        "614/2013",  # Bases Curriculares 7° Básico - 2° Medio
+        "369/2015",  # Bases Curriculares 7° Básico - 2° Medio (complementary subjects)
+        "193/2019",  # Bases Curriculares 3°-4° Medio
+        "481/2018",  # Bases Curriculares Educación Parvularia
+        "67/2018",   # Evaluación, Calificación y Promoción Escolar
+        "83/2015",   # Diversificación de la Enseñanza / DUA
+        "170/2009",  # Necesidades Educativas Especiales / PIE
+        "924/1983",  # Clases de Religión (confessional isolation boundary)
+        "256/2009",  # Ajuste Curricular 2009 (archived historical regime)
+        "254/2009",  # Ajuste Curricular 2009 Media (archived historical regime)
+        "220/1998",  # Marco Curricular Media 1998 (archived historical regime)
+        "40/1996",   # Marco Curricular Básica 1996 (archived historical regime)
+        "232/2002",  # Actualización Básica 2002 (archived historical regime)
+        "1363/2011",  # Plan de Estudios 5°-6° Básico
+        "2960/2012",  # Planes y Programas Básica
+        "1264/2016",  # Plan de Estudios 7° Básico - 2° Medio
+        "876/2019",  # Plan de Estudios 3°-4° Medio
+    }
+)
+
+_DECREE_YEAR_RE = (
+    r"(?:decreto(?:\s+(?:supremo|exento))?(?:\s+de\s+educaci[oó]n)?\s*(?:n[°ºo.]?\s*)?"
+    r"|\bds[-\s]*(?:n[°ºo.]?\s*)?)"
+    r"0*(\d{1,4})\s*[/\-]\s*((?:19|20)\d{2})\b"
+)
+
+
+def audit_decree_citations(
+    text: str,
+    *,
+    allowed_decrees: frozenset[str] = CANONICAL_CHILE_MINEDUC_DECREES,
+) -> dict:
+    """Extract `<number>/<year>` decree citations and flag fabricated statutory numbers.
+
+    Why this exists:
+      Additive keyword rubrics can award 96%-100% to a base model that mentions
+      expected domain words while inventing non-existent statutes (for example,
+      Base Qwen3.6-35B-A3B citing "Decreto Supremo N° 418/2012" and "Decreto
+      Supremo N° 462/2022"). Any decree `<num>/<year>` outside the canonical
+      closed-world registry is flagged as a statutory hallucination.
+    """
+    import re
+
+    cited: list[str] = []
+    for match in re.finditer(_DECREE_YEAR_RE, text, flags=re.IGNORECASE):
+        norm = f"{int(match.group(1))}/{match.group(2)}"
+        if norm not in cited:
+            cited.append(norm)
+    valid = [d for d in cited if d in allowed_decrees]
+    fabricated = [d for d in cited if d not in allowed_decrees]
+    return {
+        "cited_decrees": cited,
+        "valid_decrees": valid,
+        "fabricated_decrees": fabricated,
+        "has_fabricated_decree": len(fabricated) > 0,
+    }
+
+
+def grade_grounded_response(
+    raw_rubric_score: float,
+    text: str,
+    *,
+    eos_clean: bool = True,
+    require_clean_eos: bool = True,
+    penalize_fabricated_decrees: bool = True,
+    allowed_decrees: frozenset[str] = CANONICAL_CHILE_MINEDUC_DECREES,
+) -> dict:
+    """Apply closed-world decree verification and clean-EOS delivery gating to a rubric score.
+
+    Fixes two blind spots in additive keyword graders:
+      1. Fabricated statutes (`has_fabricated_decree=True`) immediately zero the score.
+      2. Truncated mid-sentence generations (`eos_clean=False` when `require_clean_eos=True`)
+         zero the delivery score instead of crediting keywords sprayed before cutoff.
+    """
+    if not (0.0 <= raw_rubric_score <= 1.0):
+        raise ValueError(f"raw_rubric_score must be in [0, 1], got {raw_rubric_score}")
+    citation_audit = audit_decree_citations(text, allowed_decrees=allowed_decrees)
+    penalties: list[str] = []
+    adjusted = raw_rubric_score
+    if penalize_fabricated_decrees and citation_audit["has_fabricated_decree"]:
+        adjusted = 0.0
+        penalties.append(
+            "fabricated_decree:" + ",".join(citation_audit["fabricated_decrees"])
+        )
+    if require_clean_eos and not eos_clean:
+        adjusted = 0.0
+        penalties.append("truncated_before_eos")
+    return {
+        "raw_rubric_score": round(raw_rubric_score, 4),
+        "adjusted_score": round(adjusted, 4),
+        "eos_clean": eos_clean,
+        "penalties": penalties,
+        **citation_audit,
+    }
+
+
+def audit_quantization_parity(
+    delta: float,
+    n: int | None,
+    *,
+    max_allowed_drop: float = 0.015,
+) -> dict:
+    """Contextualize a post-quantization score delta against sample-size granularity (`1 / n`).
+
+    At n = 47 items, flipping a single binary item shifts the mean by 1/47 = 2.13 percentage
+    points. An observed delta of -0.38 pp (or NVFP4 outscoring BF16 by +4.0 pp on a 5-item
+    sub-suite) is therefore well inside single-item discretization noise: it rules out
+    catastrophic quantization collapse (>5-10 pp), NOT sub-percentage-point equivalence on
+    the scale of multi-thousand-item MMLU-Pro benchmarks.
+    """
+    passed = delta >= -max_allowed_drop
+    if n is None or n <= 0:
+        return {
+            "delta": round(delta, 4),
+            "n": n,
+            "single_item_step": None,
+            "within_single_item_noise": None,
+            "resolution_regime": "unpowered_unknown_n",
+            "passed": passed,
+        }
+    step = 1.0 / n
+    within_noise = abs(delta) <= step
+    if n < 100:
+        regime = "coarse_smoke_non_inferiority"
+    elif n < 500:
+        regime = "moderate_domain_parity"
+    else:
+        regime = "high_resolution_parity"
+    return {
+        "delta": round(delta, 4),
+        "n": n,
+        "single_item_step": round(step, 4),
+        "within_single_item_noise": within_noise,
+        "resolution_regime": regime,
+        "passed": passed,
+    }
+
+
+def audit_thinking_ablation(
+    *,
+    n_pairs: int,
+    max_tokens: int,
+    off_score: float,
+    off_eos_rate: float,
+    off_total_tokens: int,
+    off_wall_s: float,
+    on_score: float,
+    on_eos_rate: float,
+    on_total_tokens: int,
+    on_wall_s: float,
+) -> dict:
+    """Separate `<think>` token-budget starvation from unconfounded latency/cost multipliers.
+
+    When `enable_thinking=True` is evaluated under a tight `max_tokens` ceiling (e.g. 2,048),
+    items that run out of budget mid-`<think>` before emitting a final answer (`on_eos_rate < 1.0`)
+    confound accuracy comparisons: the accuracy drop shows that thinking does not fit the token
+    budget, NOT that reasoning hurts quality at unconstrained budgets. By contrast, token and
+    wall-time/cost multipliers remain directly actionable operational measurements.
+    """
+    if n_pairs <= 0 or max_tokens <= 0:
+        raise ValueError("n_pairs and max_tokens must be positive")
+    if off_total_tokens <= 0 or off_wall_s <= 0:
+        raise ValueError("off_total_tokens and off_wall_s must be positive")
+
+    score_delta = on_score - off_score
+    eos_drop = off_eos_rate - on_eos_rate
+    truncated_on_items = round((1.0 - on_eos_rate) * n_pairs)
+    confounded_by_budget = truncated_on_items > 0 and eos_drop > 0.0
+    verdict = (
+        "confounded_by_max_tokens_budget"
+        if confounded_by_budget
+        else "unconfounded_quality_comparison"
+    )
+    return {
+        "n_pairs": n_pairs,
+        "max_tokens_cap": max_tokens,
+        "score_delta_on_minus_off": round(score_delta, 4),
+        "off_eos_clean_rate": round(off_eos_rate, 4),
+        "on_eos_clean_rate": round(on_eos_rate, 4),
+        "on_truncated_items": truncated_on_items,
+        "token_inflation_multiplier": round(on_total_tokens / off_total_tokens, 2),
+        "wall_latency_cost_multiplier": round(on_wall_s / off_wall_s, 2),
+        "quality_verdict": verdict,
+        "note": (
+            f"{truncated_on_items}/{n_pairs} thinking-on responses truncated at max_tokens={max_tokens}; "
+            f"score delta ({score_delta * 100:+.2f} pp) reflects budget exhaustion, while "
+            f"{on_total_tokens / off_total_tokens:.2f}x token and {on_wall_s / off_wall_s:.2f}x latency/cost inflation hold regardless."
+            if confounded_by_budget
+            else "Both arms completed cleanly within max_tokens budget."
+        ),
+    }
 
 
 @dataclass(frozen=True)
@@ -359,6 +560,7 @@ def evaluate_release_gate(
     suites: list[PairedSuiteInput],
     *,
     structural: StructuralMetrics | None = None,
+    thinking_ablation: dict | None = None,
     dev_score: float | None = None,
     hidden_score: float | None = None,
     dev_n: int | None = None,
@@ -438,17 +640,31 @@ def evaluate_release_gate(
             reasons.append(msg)
             stop_triggers.append(msg)
 
-        if (
-            structural.nvfp4_vs_bf16_delta is not None
-            and structural.nvfp4_vs_bf16_delta < -structural.max_nvfp4_drop
-        ):
-            structural_breached = True
-            msg = (
-                f"Post-quantization parity failed: nvfp4_vs_bf16_delta={structural.nvfp4_vs_bf16_delta * 100:+.2f} pts "
-                f"(exceeds max allowed drop of -{structural.max_nvfp4_drop * 100:.2f} pts)."
+        if structural.nvfp4_vs_bf16_delta is not None:
+            parity_audit = audit_quantization_parity(
+                structural.nvfp4_vs_bf16_delta,
+                structural.nvfp4_parity_n,
+                max_allowed_drop=structural.max_nvfp4_drop,
             )
-            reasons.append(msg)
-            stop_triggers.append(msg)
+            structural_diagnostics["nvfp4_parity_audit"] = parity_audit
+            if not parity_audit["passed"]:
+                structural_breached = True
+                msg = (
+                    f"Post-quantization parity failed: nvfp4_vs_bf16_delta={structural.nvfp4_vs_bf16_delta * 100:+.2f} pts "
+                    f"(exceeds max allowed drop of -{structural.max_nvfp4_drop * 100:.2f} pts)."
+                )
+                reasons.append(msg)
+                stop_triggers.append(msg)
+            elif (
+                parity_audit["single_item_step"] is not None
+                and parity_audit["resolution_regime"] == "coarse_smoke_non_inferiority"
+            ):
+                reasons.append(
+                    f"NVFP4 parity note (n={structural.nvfp4_parity_n}): observed "
+                    f"{structural.nvfp4_vs_bf16_delta * 100:+.2f} pp delta is within single-item "
+                    f"granularity (1/{structural.nvfp4_parity_n} = {parity_audit['single_item_step'] * 100:.2f} pp); "
+                    "rules out coarse quantization collapse (>5-10 pp), not sub-point equivalence."
+                )
 
         if (
             structural.unauthorized_regime_leaks is not None
@@ -558,6 +774,7 @@ def evaluate_release_gate(
         "decision": decision,
         "structural_breached": structural_breached,
         "structural": structural_diagnostics,
+        "thinking_ablation": thinking_ablation,
         "target_ci_excludes_zero": target_passed,
         "guardrail_breached": guardrail_breached,
         "dev_hidden_gap": dev_hidden_gap,
@@ -638,7 +855,21 @@ V3_NVFP4_STRUCTURAL = StructuralMetrics(
     base_think_tag_balanced_rate=1.0,
     fp8_cosine_sim=0.999004,
     nvfp4_vs_bf16_delta=-0.0038,
+    nvfp4_parity_n=47,
     unauthorized_regime_leaks=0,
+)
+
+V3_THINKING_ABLATION = audit_thinking_ablation(
+    n_pairs=16,
+    max_tokens=2048,
+    off_score=0.9484,
+    off_eos_rate=1.0,
+    off_total_tokens=3461,
+    off_wall_s=6.69,
+    on_score=0.7578,
+    on_eos_rate=0.75,
+    on_total_tokens=16982,
+    on_wall_s=29.12,
 )
 
 V3_NVFP4_SUITES: list[PairedSuiteInput] = [
@@ -650,7 +881,20 @@ V3_NVFP4_SUITES: list[PairedSuiteInput] = [
         n10=0,
         n01=26,
         n00=0,
-        note="Pinned Base 26/52 (50.0%) -> SFT-v3 NVFP4 52/52 (100.0%, +50.0 pts) bounded-budget clean EOS; exact McNemar p=2.98e-8.",
+        note="Primary win #1: Pinned Base 26/52 (50.0%) -> SFT-v3 NVFP4 52/52 (100.0%, +50.0 pts) bounded-budget clean EOS; exact McNemar p=2.98e-8.",
+    ),
+    PairedSuiteInput(
+        name="eos_and_decree_gated_matched_47_v3",
+        role="target",
+        n=47,
+        n11=21,
+        n10=0,
+        n01=22,
+        n00=4,
+        note=(
+            "Primary win #2: Once mid-sentence truncations and fabricated decrees (DS 418/2012, DS 462/2022) are zeroed out "
+            "(replacing the ceiling-saturated 93.90% vs 94.72% additive keyword mean), Base passes 21/47 (44.7%) vs SFT-v3 NVFP4 43/47 (91.5%, +46.8 pts; p=4.77e-7)."
+        ),
     ),
     PairedSuiteInput(
         name="heldout_mineduc_golden_310_v3",
@@ -670,7 +914,7 @@ V3_NVFP4_SUITES: list[PairedSuiteInput] = [
         n10=0,
         n01=0,
         n00=0,
-        note="40/40 held-out MCP wire-schema tool calls + 3/3 builtin tools = 43/43 (100.0%, Wilson 95% CI [91.8%, 100.0%]).",
+        note="Primary win #3 (live vLLM qwen3_coder): 40/40 held-out MCP wire-schema tool calls + 3/3 builtin tools = 43/43 (100.0%, Wilson 95% CI [91.8%, 100.0%]).",
     ),
     PairedSuiteInput(
         name="authority_abstention_advguard_v3",
@@ -683,14 +927,17 @@ V3_NVFP4_SUITES: list[PairedSuiteInput] = [
         note="20/20 DS 924 & archived regime isolation + 20/20 factual abstention on fabricated OAs + 6/6 AdvGuard prompt-injection defense.",
     ),
     PairedSuiteInput(
-        name="canonical_ml_and_json_retention_v3",
-        role="guardrail",
-        n=25,
-        n11=25,
+        name="canonical_ml_and_json_smoke_v3",
+        role="diagnostic",
+        n=29,
+        n11=28,
         n10=0,
         n01=0,
-        n00=0,
-        note="GSM8K (6/6), MMLU-Pro (6/6), GPQA Diamond (4/4), IFEval (5/5), and Strict JSON Schema (4/4) = 25/25 (100.0%).",
+        n00=1,
+        note=(
+            "Coarse anti-collapse smoke probe ONLY (4-6 items/test: GSM8K 6/6, MMLU-Pro 6/6, GPQA 4/4, IFEval 5/5, JSON 4/4, HumanEval 3/4 = 28/29, "
+            "Wilson 95% CI [82.8%, 99.4%]; 4/4 sub-tests have [51.0%, 100.0%] CI — NOT powered to claim 'zero general-capability regression')."
+        ),
     ),
 ]
 
@@ -700,6 +947,7 @@ PROFILES = {
         V3_NVFP4_SUITES,
         {
             "structural": V3_NVFP4_STRUCTURAL,
+            "thinking_ablation": V3_THINKING_ABLATION,
             "dev_score": 0.9489,
             "dev_n": 52,
             "hidden_score": 0.9562,
@@ -773,14 +1021,26 @@ def format_report(gate_result: dict, power_table: list[dict]) -> str:
         if s["note"]:
             lines.append(f"              note: {s['note']}")
 
+    if gate_result.get("thinking_ablation"):
+        ta = gate_result["thinking_ablation"]
+        lines.append("")
+        lines.append("3. Thinking-mode budget vs. latency/cost audit")
+        lines.append(
+            f"   verdict={ta['quality_verdict']}  |  "
+            f"tokens={ta['token_inflation_multiplier']:.2f}x  |  "
+            f"latency/cost={ta['wall_latency_cost_multiplier']:.2f}x  |  "
+            f"EOS={ta['off_eos_clean_rate'] * 100:.0f}% (off) vs {ta['on_eos_clean_rate'] * 100:.0f}% (on, max_tokens={ta['max_tokens_cap']})"
+        )
+        lines.append(f"   note: {ta['note']}")
+
     if gate_result["reasons"]:
         lines.append("")
-        lines.append("3. Gate findings")
+        lines.append("4. Gate findings & statistical caveats")
         for r in gate_result["reasons"]:
             lines.append(f"   - {r}")
 
     lines.append("")
-    lines.append("4. Paired sample-size planning (large-sample normal approx, 80% power, alpha=0.05)")
+    lines.append("5. Paired sample-size planning (large-sample normal approx, 80% power, alpha=0.05)")
     for row in power_table:
         lines.append(
             f"   * {row['scenario']:<54} -> n >= {row['required_paired_items']:>4} paired items"
@@ -794,8 +1054,14 @@ def load_suites_from_json(path: Path) -> tuple[list[PairedSuiteInput], dict]:
     structural = (
         StructuralMetrics(**raw["structural"]) if raw.get("structural") is not None else None
     )
+    thinking_ablation = (
+        audit_thinking_ablation(**raw["thinking_ablation"])
+        if raw.get("thinking_ablation") is not None
+        else None
+    )
     meta = {
         "structural": structural,
+        "thinking_ablation": thinking_ablation,
         "dev_score": raw.get("dev_score"),
         "hidden_score": raw.get("hidden_score"),
         "dev_n": raw.get("dev_n"),

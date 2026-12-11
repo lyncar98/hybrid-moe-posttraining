@@ -189,4 +189,50 @@ def test_v3_production_profile_passes_with_9239_chatml_rows_and_zero_off_templat
     assert doc["total_rows"] == 9_239
     assert doc["shares"]["off_template"] == 0.0
     assert doc["missing_replay_capabilities"] == []
+    assert "contamination_verification" in doc["audit_methodology"]
+    assert "pii_verification" in doc["audit_methodology"]
+
+
+def test_chilean_rut_mod11_and_pii_scanner_catch_identifiers_without_year_range_false_positives(
+    tmp_path, capsys
+):
+    assert mix_audit.is_valid_chilean_rut("12.345.678", "5") is True
+    assert mix_audit.is_valid_chilean_rut("12345678", "5") is True
+    assert mix_audit.is_valid_chilean_rut("12.345.678", "9") is False
+    assert mix_audit.is_valid_chilean_rut("2023", "5") is False
+
+    clean_rows = [
+        {
+            "messages": [
+                {
+                    "role": "assistant",
+                    "content": "Priorización Curricular 2023-2025 según Decreto N° 67/2018 y ds-439-2012.",
+                }
+            ]
+        },
+        {"prompt": "Código no válido: 12345678-9 (dígito verificador inválido)."},
+    ]
+    clean_scan = mix_audit.scan_pii_patterns(clean_rows)
+    assert clean_scan["verdict"] == "PASS"
+    assert clean_scan["flagged_row_count"] == 0
+
+    dirty_rows = [
+        {"prompt": "Docente Juan Pérez, RUT 12.345.678-5, colegio municipal."},
+        {"prompt": "Contacto apoderado: maria.lopez@colegio.cl o +56 9 8765 4321."},
+        {"prompt": "Fila limpia sin datos personales."},
+    ]
+    dirty_p = tmp_path / "dirty.jsonl"
+    dirty_p.write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in dirty_rows) + "\n",
+        encoding="utf-8",
+    )
+    rc = mix_audit.main(["--pii-jsonl", str(dirty_p), "--json"])
+    assert rc == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["verdict"] == "FAIL"
+    assert doc["flagged_row_indices"] == [0, 1]
+    assert doc["hits_by_type"]["chilean_rut_mod11"] == 1
+    assert doc["hits_by_type"]["email"] == 1
+    assert doc["hits_by_type"]["chilean_mobile_phone"] == 1
+
 
