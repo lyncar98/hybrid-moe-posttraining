@@ -268,7 +268,9 @@ def test_v3_nvfp4_production_profile_passes_powered_gate_and_quantization_parity
     assert gate["thinking_ablation"]["quality_verdict"] == "confounded_by_max_tokens_budget"
     assert gate["thinking_ablation"]["multipliers_are_lower_bounds"] is True
     uncapped = gate["thinking_ablation"]["uncapped_followup_7000"]
-    assert uncapped["quality_verdict"] == "unconfounded_quality_comparison"
+    assert uncapped["quality_verdict"] == "directional_within_single_item_noise"
+    assert uncapped["within_single_item_granularity"] is True
+    assert uncapped["single_item_step_pp"] == 6.25
     assert uncapped["multipliers_are_lower_bounds"] is False
     assert uncapped["token_inflation_multiplier"] == 4.39
     assert uncapped["wall_latency_cost_multiplier"] == 3.44

@@ -253,14 +253,37 @@ def audit_thinking_ablation(
     truncated_on_items = round((1.0 - on_eos_rate) * n_pairs)
     confounded_by_budget = truncated_on_items > 0 and eos_drop > 0.0
     multipliers_are_lower_bounds = truncated_on_items > 0
+    single_item_step = 1.0 / n_pairs
+    within_single_item = abs(score_delta) <= single_item_step + 1e-9
     verdict = (
         "confounded_by_max_tokens_budget"
         if confounded_by_budget
-        else "unconfounded_quality_comparison"
+        else (
+            "directional_within_single_item_noise"
+            if (score_delta != 0.0 and within_single_item)
+            else "unconfounded_quality_comparison"
+        )
     )
+    if confounded_by_budget:
+        note = (
+            f"{truncated_on_items}/{n_pairs} thinking-on responses truncated at max_tokens={max_tokens}; "
+            f"score delta ({score_delta * 100:+.2f} pp) reflects budget exhaustion, and "
+            f"{on_total_tokens / off_total_tokens:.2f}x token / {on_wall_s / off_wall_s:.2f}x latency multipliers are right-censored lower bounds."
+        )
+    elif within_single_item and score_delta != 0.0:
+        note = (
+            f"Both arms completed cleanly within max_tokens={max_tokens} (0 truncations); "
+            f"token ({on_total_tokens / off_total_tokens:.2f}x) and latency ({on_wall_s / off_wall_s:.2f}x) multipliers are uncensored, "
+            f"while the {score_delta * 100:+.2f} pp score delta is <= 1 item ({single_item_step * 100:.2f} pp on n={n_pairs}) "
+            "and subject to batch-level sampling variance — treat as a direction to investigate, not a powered finding."
+        )
+    else:
+        note = "Both arms completed cleanly within max_tokens budget; accuracy and multipliers are uncensored."
     return {
         "n_pairs": n_pairs,
         "max_tokens_cap": max_tokens,
+        "single_item_step_pp": round(single_item_step * 100.0, 2),
+        "within_single_item_granularity": within_single_item,
         "score_delta_on_minus_off": round(score_delta, 4),
         "off_eos_clean_rate": round(off_eos_rate, 4),
         "on_eos_clean_rate": round(on_eos_rate, 4),
@@ -269,13 +292,7 @@ def audit_thinking_ablation(
         "wall_latency_cost_multiplier": round(on_wall_s / off_wall_s, 2),
         "multipliers_are_lower_bounds": multipliers_are_lower_bounds,
         "quality_verdict": verdict,
-        "note": (
-            f"{truncated_on_items}/{n_pairs} thinking-on responses truncated at max_tokens={max_tokens}; "
-            f"score delta ({score_delta * 100:+.2f} pp) reflects budget exhaustion, and "
-            f"{on_total_tokens / off_total_tokens:.2f}x token / {on_wall_s / off_wall_s:.2f}x latency multipliers are right-censored lower bounds."
-            if confounded_by_budget
-            else "Both arms completed cleanly within max_tokens budget; accuracy and multipliers are uncensored."
-        ),
+        "note": note,
     }
 
 
@@ -1065,10 +1082,11 @@ def format_report(gate_result: dict, power_table: list[dict]) -> str:
             uf = ta["uncapped_followup_7000"]
             lines.append(
                 f"   uncapped_followup (max_tokens={uf['max_tokens_cap']}): "
+                f"verdict={uf['quality_verdict']}  |  "
                 f"tokens={uf['token_inflation_multiplier']:.2f}x  |  "
                 f"latency/cost={uf['wall_latency_cost_multiplier']:.2f}x  |  "
                 f"EOS={uf['off_eos_clean_rate'] * 100:.0f}% vs {uf['on_eos_clean_rate'] * 100:.0f}%  |  "
-                f"delta={uf['score_delta_on_minus_off'] * 100:+.2f} pp (GSM8K 4/4=100%)"
+                f"delta={uf['score_delta_on_minus_off'] * 100:+.2f} pp (< 1/16={uf['single_item_step_pp']:.2f} pp step; 13/16 vs 13/16 pass; GSM8K 4/4=100%)"
             )
 
     if gate_result["reasons"]:

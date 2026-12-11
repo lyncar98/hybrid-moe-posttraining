@@ -8,18 +8,18 @@ If you read [Part 4 of this series](https://medium.com/@lyndon.carlson/we-fine-t
 
 We had fed `Qwen/Qwen3.6-35B-A3B` **55,000 rows that completely bypassed `apply_chat_template`** (`50,000` raw `LatamGPT` Spanish paragraphs plus `5,000` raw Markdown `TravelPlanner` rows repeated up to `111×`, `0%` ChatML). That checkpoint (`ChatLPO/qwen36-35b-a3b-travel-latam-mixed-qlora`) passed offline BF16 merge parity (`0.0` rounding error) and dynamic FP8 quantization (`0.999021` cosine similarity) — and was immediately **blocked at our post-merge smoke gate before ever serving user traffic**, because it failed to emit `<|im_end|>` on **3 of 4 deterministic prompts (`25.0%` clean EOS)**. While designing the recovery plan, we also caught a `3.4×` chosen-vs-rejected length gap waiting in naive DPO preference pairs before we ever ran Stage 2.
 
-Fixing the training data solved the runaway generation. Cutting `55,000` untemplated rows down to **`9,239` 100%-ChatML governed rows** (`classmind-sft-mixture-v3`, `assistant_only_loss=True`, `enable_thinking=False`) drove supervised loss from `1.6532` to **`0.1194`**, and compressing the merged **71.93 GB BF16** model to **21.81 GiB (`W4A16_NVFP4` + `FP8`)** put it on a single **$2.52/hr AWS `g7.2xlarge`** (NVIDIA RTX PRO 4500 Blackwell, 32 GiB GDDR7).
+Fixing the training data solved the runaway generation. Replacing `55,000` untemplated raw paragraphs (`1.6532` full-sequence training loss) with **`9,239` 100%-ChatML governed rows** (`classmind-sft-mixture-v3`, `assistant_only_loss=True`, `enable_thinking=False`) converged to **`0.1194`** supervised assistant-turn loss — though because the two runs differ in both corpus structure and assistant-only token masking, that drop reflects higher predictability on structured ChatML turns rather than a like-for-like cross-corpus benchmark, so held-out behavioral gates have to carry the proof. Compressing the merged **71.93 GB BF16** model to **21.81 GiB (`W4A16_NVFP4` + `FP8`)** then put it on a single **$2.52/hr AWS `g7.2xlarge`** (NVIDIA RTX PRO 4500 Blackwell, 32 GiB GDDR7).
 
 Then our *own* first-pass evaluation and serving reports tried to fool us five more times.
 
-Our legacy keyword grader claimed untuned Base `Qwen3.6-35B-A3B` already scored **93.90%** vs. our fine-tune's **94.72%**. Our quantization summary treated a 47-item check and 35 canonical smoke probes like high-power equivalence proofs. Our `2,048`-token `<think>` ablation reported right-censored lower bounds as if they were unconfounded multipliers. Our `c=32` and `c=64` serving notes muddled kernel and output-length confounders. And our cold-boot fleet table accidentally assumed the one already-warm GPU sat idle while 15 new pods booted.
+Our legacy keyword grader claimed untuned Base `Qwen3.6-35B-A3B` already scored **93.90%** vs. our fine-tune's **94.72%**. Our quantization summary treated a 47-item check and 35 canonical smoke probes like high-power equivalence proofs. Our `2,048`-token `<think>` ablation reported right-censored lower bounds as if they were unconfounded multipliers — and tempted us to over-interpret a sub-item `-5.78 pp` swing on `n = 16`. Our `c=32` and `c=64` serving notes muddled kernel and output-length confounders. And our unit-economics math both assumed the already-warm GPU sat idle during cold scale-out *and* divided a 7-call workflow's GPU cost by a single-call pass rate.
 
 All of the data-hygiene auditors, statistical release gates, live Blackwell traces, and serving models are open-source and public:
 - **Post-training, quantization & statistical release gates:** [`lyncar98/hybrid-moe-posttraining`](https://github.com/lyncar98/hybrid-moe-posttraining)
 - **Self-hosted EKS inference gateway, Karpenter scale-to-zero & vLLM benchmarks:** [`lyncar98/vllm-scale-to-zero-gateway`](https://github.com/lyncar98/vllm-scale-to-zero-gateway)
 - **Public weights & raw evaluation JSONs (`apache-2.0`):** [`ChatLPO/qwen36-chile-sft-v3-nvfp4`](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4)
 
-Here is how the model was built, how it performs on a single Blackwell GPU at **`$0.0113` per successful teacher task**, and the **five benchmark blind spots** we codified into open-source guards so we never fall for them again.
+Here is how the model was built, how it performs on a single Blackwell GPU at **`$0.0146` (`~$0.015`) per successful 7-call teacher workflow** (`$0.0073` batched), and the **five benchmark blind spots** we codified into open-source guards so we never fall for them again.
 
 ---
 
@@ -48,21 +48,19 @@ We replaced additive keyword credit with **closed-world statutory verification +
 
 Once truncated essays and invented laws score `0.0`, the four real gains of `qwen36-chile-sft-v3-nvfp4` separate cleanly:
 
-| Primary Capability | Base `Qwen3.6-35B-A3B` (BF16) | `qwen36-chile-sft-v3-nvfp4` (21.8 GiB) | Gain / Statistical Signal |
-| :--- | :---: | :---: | :--- |
-| **1. Bounded-Budget Clean EOS (`n=52` paired)** | `26 / 52` (`50.0%`) | **`52 / 52` (`100.0%`)** | **`+50.0 pp`** (exact McNemar $p = 2.98 \times 10^{-8}$) |
-| **2. Closed-World Decree & EOS-Gated Delivery (`n=47`)** | `21 / 47` (`44.7%` pass / `47.54%` mean) | **`43 / 47` (`91.5%` pass / `94.34%` mean)** | **`+46.8 pp`** (exact McNemar $p = 4.77 \times 10^{-7}$; `0` fake decrees) |
-| **3. Multi-OA Unit-Plan Verifier (`builtin:2` / `golden:40`)** | `54.16%` (`0.0%` EOS) | **`93.75%`** builtin / **`76.04%`** held-out (`100%` EOS)* | `0` cross-grade OA leaks; `37/40` (`92.5%`) full OA recall* |
-| **4. Live Strict MCP Tool Calling (`vLLM qwen3_coder`, `n=43`)** | *(untrained on Athena MCP wire restraint)* | **`43 / 43` (`100.0%`)** (`40/40` held-out + `3/3` builtin) | Wilson 95% CI `[91.8%, 100.0%]` (`additionalProperties: false`) |
-| **Held-Out Zero-Leakage MINEDUC Golden Eval v2 (`n=310`)** | `71.29%` strict pass | **`90.97%` strict pass / `95.62%` mean** | **`99.03%` clean EOS** (`307/310`), **`0` cross-regime leaks** |
+![Table 1 — Closed-World Statutory & EOS-Gated Delivery: Base BF16 vs. SFT v3 NVFP4](./figures/table1-closed-world-delivery-gains.png)
 
-*\*Exact arithmetic on `golden:unit_plan_constraints` (`n=40` held-out, `76.04%` mean / `40.0%` binary pass at `>= 0.85`; per-item audit in [`evals/followup-uncapped-thinking-and-unit40-audit.json`](https://github.com/lyncar98/hybrid-moe-posttraining/blob/main/evals/followup-uncapped-thinking-and-unit40-audit.json)):* All `40/40` (`100%`) plans finished cleanly on `<|im_end|>` with `0` cross-grade OA leaks, and `16/40` scored `1.00`. Why did the remaining `24` items pull the mean to `76.04%` rather than `85.0%`? For two reasons:
-1. **Different check denominators (`2` vs. `4` checks):** Multi-OA items check `3 required OAs + 1 pedagogical-hour budget = 4 checks` (so putting hours in the heading rather than a footer regex scores `3/4 = 0.75`), whereas single-OA Parvularia/EPJA items check `1 required OA + 1 hour budget = 2 checks` — so missing the hour regex on **`10` single-OA items scored `1/2 = 0.50`**, alongside **`11` three-OA hour-only misses at `3/4 = 0.75`** (`37/40 = 92.5%` complete OA recall).
-2. **Three genuine OA-recall misses:** `3` of the `40` plans omitted `1–2` required OAs (`1` item scored `3/4 = 0.75`; `2` items missed two OAs plus the hour check at `1/4 = 0.25`, with one 3-check item scoring `0.42` in the batch run: `(16×1.00 + 12×0.75 + 9×0.50 + 0.42 + 2×0.25) / 40 = 30.42 / 40 = 76.04%`). Stage 2 RPO-DPO (`recipes/dpo_nll_anchor.yaml`) targets explicit footer hour formatting and multi-OA recall.
+- **Bounded-budget clean EOS (`n = 52` paired):** `26 / 52` (`50.0%`) on Base BF16 vs. **`52 / 52` (`100.0%`)** on SFT v3 NVFP4 (**`+50.0 pp`**, exact McNemar `p = 2.98 × 10⁻⁸`).
+- **Closed-world decree & EOS-gated delivery (`n = 47`):** `21 / 47` (`44.7%` pass / `47.54%` mean) on Base vs. **`43 / 47` (`91.5%` pass / `94.34%` mean)** on SFT v3 NVFP4 (**`+46.8 pp`**, exact McNemar `p = 4.77 × 10⁻⁷`, `0` fabricated decrees).
+- **Multi-OA unit-plan verifier (`builtin: 2` / `golden: 40`):** `54.16%` (`0.0%` EOS) on Base vs. **`93.75%`** builtin and **`76.25%`** held-out (`100%` EOS, `0` cross-grade OA leaks, `37 / 40 = 92.5%` complete OA recall)¹.
+- **Live strict MCP tool calling (`vLLM qwen3_coder`, `n = 43`):** **`43 / 43` (`100.0%`)** (`40 / 40` held-out + `3 / 3` builtin, Wilson 95% CI `[91.8%, 100.0%]`, `additionalProperties: false`).
+- **Held-out zero-leakage MINEDUC Golden Eval v2 (`n = 310`):** `71.29%` strict pass on Base vs. **`90.97%` strict pass / `95.62%` mean** (`307 / 310 = 99.03%` clean EOS, `0` cross-regime leaks).
+
+*¹ In the standalone 40-item unit-plan audit (`16×1.00 + 12×0.75 + 10×0.50 + 2×0.25 = 30.50 / 40 = 76.25%` mean, `40.0%` binary pass at `>= 0.85`; `76.04%` in the 310-item sweep — per-item JSON in [`evals/followup-uncapped-thinking-and-unit40-audit.json`](https://github.com/lyncar98/hybrid-moe-posttraining/blob/main/evals/followup-uncapped-thinking-and-unit40-audit.json)), all `40 / 40` plans terminated cleanly on `<|im_end|>` with `0` cross-grade leaks and `37 / 40` (`92.5%`) cited every required OA. Twenty-one of the 24 sub-`1.0` items lost credit solely because they placed pedagogical hours in the markdown heading rather than a regex-summed body line (`3/4 = 0.75` on 3-OA prompts; `1/2 = 0.50` on 1-OA prompts).*
 
 ---
 
-## Blind Spot #2: Overclaiming Small-$n$ Quantization Parity, 35-Item Smoke Probes, and `n < 100` `p99`s
+## Blind Spot #2: Overclaiming Small-n Quantization Parity, 35-Item Smoke Probes, and n < 100 p99s
 
 To fit `Qwen3.6-35B-A3B` onto a single 32 GiB Blackwell GPU, we adapted the ModelOpt + vLLM recipe from AWS's public [`aws-samples/sample-eks-inference-benchmarking-tool`](https://github.com/aws-samples/sample-eks-inference-benchmarking-tool). After merging all 240 `experts4bit` QLoRA adapter tensors into exact BF16 (`0.0` merge rounding error), we ran **NVIDIA ModelOpt `0.49.0`** ([`scripts/quantize_nvfp4_modelopt.py`](https://github.com/lyncar98/hybrid-moe-posttraining/blob/main/scripts/quantize_nvfp4_modelopt.py)):
 - **`W4A16_NVFP4` (`161` module groups):** Routed MoE experts, shared experts, and `lm_head` in 4-bit FP4 E2M1 (`group_size=16`, dynamic FP8 E4M3 block scales, BF16 activations via vLLM's SM120 **Marlin** kernel).
@@ -71,66 +69,71 @@ To fit `Qwen3.6-35B-A3B` onto a single 32 GiB Blackwell GPU, we adapted the Mode
 
 That shrank the model **`3.07×` (`71.93 GB` → `21.81 GiB`)**, leaving **`5.87 GiB` (`187,785` physical FP8 KV tokens)** on a single 32 GiB `g7.2xlarge`. *(Reconciling [Part 3's provisional `49,152`-token sizing](https://medium.com/@lyndon.carlson/the-agent-is-the-workload-sizing-qwen3-6-for-real-agent-tasks-93b70093c886): while `187,785` KV tokens easily fits `48K–128K` single-call contexts, in production we serve `--max-model-len 8192` because our 7-call annual curriculum fan-out keeps every call under `8K` tokens — trading monolithic long context for `c=32` batch throughput and `87.6%` prefix caching.)*
 
-Auditing our own statistical claims exposed three small-$n$ traps, now blocked in code:
+Auditing our own statistical claims exposed three small-n traps, now blocked in code:
 
-1. **`-0.38 pp` (`94.72%` BF16 → `94.34%` NVFP4) on `n=47` is coarse non-inferiority, not sub-point equivalence:** On 47 items, flipping one binary item moves the score by **`1/47 = 2.13 pp`** — so `-0.38 pp` (or NVFP4 edging BF16 by `+4.0 pp` on a 5-item sub-suite) sits inside single-item discretization noise and is not comparable to multi-thousand-item MMLU-Pro tables. Backed by `95.62%` on the 310-item held-out suite, `n=47` rules out **coarse quantization collapse (`>5–10 pp`)**. Both `audit_quantization_parity(-0.0038, n=47)` in `eval_gate.py` and our [Hugging Face Model Card](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4) now label this `coarse_smoke_non_inferiority`.
+1. **`-0.38 pp` (`94.72%` BF16 → `94.34%` NVFP4) on `n = 47` is coarse non-inferiority, not sub-point equivalence:** On 47 items, flipping one binary item moves the score by **`1 / 47 = 2.13 pp`** — so `-0.38 pp` (or NVFP4 edging BF16 by `+4.0 pp` on a 5-item sub-suite) sits inside single-item discretization noise and is not comparable to multi-thousand-item MMLU-Pro tables. Backed by `95.62%` on the 310-item held-out suite, `n = 47` rules out **coarse quantization collapse (`>5–10 pp`)**. Both `audit_quantization_parity(-0.0038, n=47)` in `eval_gate.py` and our [Hugging Face Model Card](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4) now label this `coarse_smoke_non_inferiority`.
 2. **Our `34 / 35` (`97.1%`) canonical ML check is an anti-collapse smoke probe, not "zero regression":** Across GSM8K (`6/6`), MMLU-Pro (`6/6`), GPQA Diamond (`4/4`), IFEval (`5/5`), Strict JSON (`4/4`), AdvGuard (`6/6`), and HumanEval Python (`3/4`), the model passed **`34 / 35` (`97.1%`, Wilson 95% CI `[85.5%, 99.5%]`)**. That catches catastrophic forgetting, not subtle drift: a `4/4` sub-test carries a **`[51.0%, 100.0%]`** Wilson 95% CI, whereas detecting a `5 pp` shift at 80% power requires `307–621` paired items. `canonical_ml_and_json_smoke_v3` is therefore typed as `role="diagnostic"` (`directional_signal_underpowered`).
-3. **No `p99` below `n = 100` (`summarize_latencies`):** Reporting a "p99 latency" over `n=1`, `8`, or `32` requests just echoes the sample maximum. `summarize_latencies()` in [`scripts/benchmark_vllm_serving.py`](https://github.com/lyncar98/vllm-scale-to-zero-gateway/blob/master/scripts/benchmark_vllm_serving.py) enforces `MIN_SAMPLES_FOR_P99 = 100`, returning `p99: None` and reporting **`p50` (median) and `max`** whenever $n < 100$.
+3. **No `p99` below `n = 100` (`summarize_latencies`):** Reporting a "p99 latency" over `n = 1`, `8`, or `32` requests just echoes the sample maximum. `summarize_latencies()` in [`scripts/benchmark_vllm_serving.py`](https://github.com/lyncar98/vllm-scale-to-zero-gateway/blob/master/scripts/benchmark_vllm_serving.py) enforces `MIN_SAMPLES_FOR_P99 = 100`, returning `p99: None` and reporting **`p50` (median) and `max`** whenever `n < 100`.
 
 ---
 
-## Blind Spot #3: Right-Censored `<think>` Multipliers at 2K Tokens — and What Happened When We Uncapped to 7K
+## Blind Spot #3: Right-Censored `<think>` Multipliers at 2K Tokens — and Applying Small-n Discipline at 7K
 
 `Qwen3.6-35B-A3B` enables `<think>...</think>` reasoning by default unless callers send `chat_template_kwargs: {"enable_thinking": false}`. We first tested 16 paired items (12 structured curriculum/JSON prompts + 4 GSM8K math problems) at our production **`max_tokens = 2,048`** cap — and then **re-ran the exact same 16 items uncapped (`max_tokens = 7,000` inside our `8,192` window; `0` truncations)** on the live `g7.2xlarge` Blackwell pod ([`evals/followup-uncapped-thinking-and-unit40-audit.json`](https://github.com/lyncar98/hybrid-moe-posttraining/blob/main/evals/followup-uncapped-thinking-and-unit40-audit.json)):
 
-| Regime (`n=16` paired items on `g7.2xlarge`) | `enable_thinking: false` | `enable_thinking: true` | Measured Finding (`audit_thinking_ablation`) |
-| :--- | :---: | :---: | :--- |
-| **`max_tokens = 2,048`** — Completion Tokens | `3,461` tok | `16,982` tok *(4 cut off at 2K)* | **`>= 4.91×` token lower bound** *(right-censored!)* |
-| **`max_tokens = 2,048`** — Wall Time & Cost | `6.69s` (`$0.0047`) | `29.12s` (`$0.0204`) | **`>= 4.35×` latency/cost lower bound** *(right-censored!)* |
-| **`max_tokens = 2,048`** — Clean EOS & Score | **`100.0%`** / **`94.84%`** (GSM8K `4/4`) | `75.0%` / `75.78%` (GSM8K `2/4`) | `-19.06 pp` confounded by 2K `<think>` starvation |
-| **`max_tokens = 7,000` (Uncapped)** — Tokens | `4,702` tok (GSM8K `1,363`) | **`20,635` tok** (GSM8K `6,281`) | **`4.39×` paired tokens** (**`4.61×`** on GSM8K; `0` truncations) |
-| **`max_tokens = 7,000` (Uncapped)** — Wall Time | `10.73s` (`$0.0075`) | **`36.87s` (`$0.0258`)** | **`3.44×` batch-4 wall time** (**`4.08×`** per-item GSM8K latency) |
-| **`max_tokens = 7,000` (Uncapped)** — Clean EOS & Score | **`100.0%`** / **`95.62%`** (GSM8K **`4/4`**) | **`100.0%`** / `89.84%` (GSM8K **`4/4`**) | GSM8K recovers to **`100%`**, but curriculum drifts **`-5.78 pp`** |
+![Table 2 — Thinking Mode Ablation on g7.2xlarge: Right-Censored 2K Cap vs. Uncapped 7K Budget](./figures/table2-thinking-2k-vs-7k-ablation.png)
 
-Calling the 2,048-token `4.91×` and `4.35×` ratios "unconfounded" was wrong: because `4` thinking runs slammed into the `2,048`-token ceiling, those ratios were **right-censored lower bounds** (`multipliers_are_lower_bounds: True` in `audit_thinking_ablation()`).
+- **At `max_tokens = 2,048` (right-censored):** `enable_thinking: true` hit the 2,048-token ceiling on `4 / 16` items (`75.0%` clean EOS, GSM8K `2 / 4`), emitting `16,982` vs. `3,461` tokens (**`>= 4.91×` token lower bound**) in `29.12s` vs. `6.69s` (**`>= 4.35×` latency/cost lower bound**) and scoring `75.78%` vs. `94.84%` (`-19.06 pp` confounded by mid-thought truncation).
+- **At `max_tokens = 7,000` (uncapped, `0` truncations):** `enable_thinking: true` finished `16 / 16` items cleanly (`100%` EOS, GSM8K **`4 / 4`**), emitting **`20,635` vs. `4,702` tokens (`4.39×`)** in **`36.87s` vs. `10.73s` (`3.44×` wall time)**, tying on binary pass rate (**`13 / 16 = 81.25%`** in both modes) with mean score at `89.84%` (`14.375 / 16`) vs. `95.62%` (`15.30 / 16`).
 
-Running the uncapped `7,000`-token experiment replaced speculation with two concrete facts:
-1. **The GSM8K drop at 2K was pure token-budget starvation:** Given headroom, all **`4/4` (`100.0%`) GSM8K items finished cleanly and passed** — `gsm8k-2` needed **`3,330` completion tokens and `26.43s`** (`9,512` characters of `<think>`) before emitting `#### 10`, versus `326` tokens and `3.45s` with thinking off.
-2. **Uncapped `<think>` still hurts domain adherence on an `enable_thinking=False` SFT model:** Total `thinking: true` volume rose from `16,982` tokens (`29.12s`) at 2K to **`20,635` tokens (`36.87s`)** uncapped, yet overall score remained **`-5.78 pp` lower (`89.84%` vs. `95.62%`)**. Because `classmind-sft-mixture-v3` supervised exclusively direct non-thinking responses, 3,600-token `<think>` monologues on unit plans talked the model into mentioning next year's OAs (`MA06`, `CN08`) in visible output — tripping our cross-grade isolation guard.
+Calling the 2,048-token `4.91×` and `4.35×` ratios "unconfounded" was wrong (`multipliers_are_lower_bounds: True` in `audit_thinking_ablation()`). Running the uncapped `7,000`-token experiment separated what is solidly measured from what is small-sample noise:
+
+1. **The GSM8K drop at 2K was pure token-budget starvation:** Given headroom, all **`4 / 4` (`100.0%`) GSM8K items finished cleanly and passed** — `gsm8k-2` needed **`3,330` completion tokens and `26.43s`** (`9,512` characters of `<think>`) before emitting `#### 10`, versus `326` tokens and `3.45s` with thinking off (**`4.61×` GSM8K tokens**, **`4.08×` GSM8K latency**).
+2. **Treat `-5.78 pp` (`89.84%` vs. `95.62%`) with the exact same small-n caution as Blind Spot #2:** First, two sanity checks on the raw JSON: thinking-off's `95.62%` is **`15.30 / 16 = 95.625%`** (a coincidence to two decimals, not copied from Golden v2's `296.42 / 310 = 95.62%`), and thinking-off tokens shifted from `3,461` (`6.69s`) to `4,702` (`10.73s`) across the two live batches because 8-worker continuous batching in vLLM (`FP8` / Marlin reductions) introduces slight floating-point order variance that can tip borderline greedy tokens into longer markdown bullet lists even at `temperature = 0.0`. Second, on `n = 16`, **one binary item is `1 / 16 = 6.25 pp`** — larger than the entire `-5.78 pp` mean difference — and binary pass rate tied at **`13 / 16` (`81.25%`)**. Qualitatively, two 3,600-token `<think>` chains spilled adjacent-grade OA codes (`MA06`, `CN08`) into visible unit-plan text, making off-distribution `<think>` drift on an `enable_thinking=False` SFT model an interesting hypothesis to test on a 200-item sample (`directional_within_single_item_noise` in `eval_gate.py`). Operationally, though, we don't need a subtle quality verdict to disable thinking in production: **paying `4.39×` tokens and `3.44×` latency/cost for `13 / 16` vs. `13 / 16` accuracy is reason enough to mandate `enable_thinking: false`.**
 
 ---
 
-## Blind Spot #4: Muddled Baseline Confounders at `c=32` and `c=64` (and What `51` Queued Requests Counts)
+## Blind Spot #4: Muddled Baseline Confounders at c = 32 and c = 64 (and What 51 Queued Requests Counts)
 
 We benchmarked uncached throughput on `g7.2xlarge` (`vllm/vllm-openai:v0.34.0`, `--quantization modelopt_fp4 --moe-backend marlin --kv-cache-dtype fp8 --block-size 128 --max-num-seqs 32 --max-num-batched-tokens 8192`, FlashInfer TRT-LLM XQA attention, UUID-salted prompts forcing `0.0%` prefix cache hits):
 
-| Concurrency (`n`) | Avg In / Out Tok | Output Tok/s (`W4A16_NVFP4`) | AWS Sample Ref (`W4A4`)* | $/1M Out Tok (`$2.52/hr`) | TTFT `p50 / max` | ITL `p50 / max` | E2E `p50 / max` | Peak KV % | Preemptions |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`c = 1`** (`n=1`) | `2,575 / 2,500` | **`190.5`** | `191.0` | `$3.675` | `0.15s / 0.15s` | `5.19 / 5.19 ms` | `13.12s / 13.12s` | `2.0%` | `0` |
-| **`c = 8`** (`n=8`) | `2,578 / 2,500` | **`700.6`** | `700.5` | `$0.999` | `0.84s / 1.10s` | `11.08 / 11.30 ms` | `28.54s / 28.54s` | `16.2%` | `0` |
-| **`c = 32`** (`n=32`) | `2,579 / 2,500` | **`1,300.5`** | `1,336.2` | **`$0.538`** | `2.50s / 4.34s` | `23.59 / 24.39 ms` | `61.45s / 61.50s` | `64.6%` | `0` |
-| **`c = 64`** (`n=64`) | `2,579 / 1,250` | **`1,240.8`** (`3,800.9` tot/s) | *(2,500-out sweep)* | `$0.564` | `18.44s / 36.58s` | `25.12 / 25.51 ms` | `50.24s / 64.44s` | `54.9%` | `0` |
+![Table 3 — Uncached vLLM 0.34.0 Throughput & Latency on 1× AWS g7.2xlarge ($2.52/hr)](./figures/table3-blackwell-vllm-concurrency-sweep.png)
 
-*\*Reference baseline from [`aws-samples/sample-eks-inference-benchmarking-tool`](https://github.com/aws-samples/sample-eks-inference-benchmarking-tool).*
+- **`c = 1` (`n = 1`, `2,575 / 2,500` tok):** **`190.5` out tok/s** (`191.0` AWS `W4A4` ref), `$3.675 / 1M` out tok, TTFT `0.15s`, E2E `13.12s`, `2.0%` peak KV.
+- **`c = 8` (`n = 8`, `2,578 / 2,500` tok):** **`700.6` out tok/s** (`700.5` AWS ref), `$0.999 / 1M` out tok, TTFT `0.84s / 1.10s` (`p50 / max`), E2E `28.54s`, `16.2%` peak KV.
+- **`c = 32` (`n = 32`, `2,579 / 2,500` tok):** **`1,300.5` out tok/s** (`1,336.2` AWS ref), **`$0.538 / 1M` out tok**, TTFT `2.50s / 4.34s`, E2E `61.45s / 61.50s`, `64.6%` peak KV, `0` preemptions.
+- **`c = 64` (`n = 64`, `2,579 / 1,250` tok):** **`1,240.8` out tok/s** (`3,800.9` total tok/s), `$0.564 / 1M` out tok, TTFT `18.44s / 36.58s`, E2E `50.24s / 64.44s`, `54.9%` peak KV, `0` preemptions.
 
-`audit_baseline_comparability()` in [`scripts/benchmark_vllm_serving.py`](https://github.com/lyncar98/vllm-scale-to-zero-gateway/blob/master/scripts/benchmark_vllm_serving.py) prevents two easy misinterpretations of this table:
+`audit_baseline_comparability()` in [`scripts/benchmark_vllm_serving.py`](https://github.com/lyncar98/vllm-scale-to-zero-gateway/blob/master/scripts/benchmark_vllm_serving.py) prevents two easy misinterpretations of this sweep:
 
-1. **Two confounders at `c=32` (`1,300.5` vs. `1,336.2 tok/s`, `-2.7%`):** The `aws-samples` baseline ran `nvidia/Qwen3.6-35B-A3B-NVFP4` (**`W4A4` FP4 activations**) with prefix caching disabled, whereas our pod serves **ModelOpt `W4A16_NVFP4` + `FP8` attention** (Marlin FP4-weight → BF16-activation dequantization) with `--enable-prefix-caching` enabled. Both the kernel path and prefix block hashing differ, so attributing `-2.7%` to prefix caching alone is unsupported.
-2. **Mismatched output length at `c=64` (`1,250` vs. `2,500` output tokens) — and what `51` waiting requests actually measures:** Halving `max_tokens` to `1,250` doubles the prefill-to-decode ratio (`3,800.9` total tok/s), so `1,240.8 / 1,336.2` is not a like-for-like decode retention percentage. What `c=64` tests is overload admission control past `--max-num-seqs 32`: when all 64 prompts (`2,579` tokens each) arrive simultaneously at $t=0$, `--max-num-batched-tokens 8192` admits only `floor(8192 / 2579) = 3` new sequences per chunked-prefill step. Our Prometheus scrape caught **`vllm:num_requests_waiting` at its initial ramp peak of `51`** (`13` admitted to `RUNNING` + `51` waiting in `WAITING` = `64`) before steady-state decode settled at `32` running and `32` waiting — completing with **`0` KV preemptions and `0` errors**.
+1. **Two confounders at `c = 32` (`1,300.5` vs. `1,336.2 tok/s`, `-2.7%`):** The [`aws-samples/sample-eks-inference-benchmarking-tool`](https://github.com/aws-samples/sample-eks-inference-benchmarking-tool) baseline ran `nvidia/Qwen3.6-35B-A3B-NVFP4` (**`W4A4` FP4 activations**) with prefix caching disabled, whereas our pod serves **ModelOpt `W4A16_NVFP4` + `FP8` attention** (Marlin FP4-weight → BF16-activation dequantization) with `--enable-prefix-caching` enabled. Both the kernel path and prefix block hashing differ, so attributing `-2.7%` to prefix caching alone is unsupported.
+2. **Mismatched output length at `c = 64` (`1,250` vs. `2,500` output tokens) — and what `51` waiting requests actually measures:** Halving `max_tokens` to `1,250` doubles the prefill-to-decode ratio (`3,800.9` total tok/s), so `1,240.8 / 1,336.2` is not a like-for-like decode retention percentage. What `c = 64` tests is overload admission control past `--max-num-seqs 32`: when all 64 prompts (`2,579` tokens each) arrive simultaneously at `t = 0`, `--max-num-batched-tokens 8192` admits only `floor(8192 / 2579) = 3` new sequences per chunked-prefill step. Our Prometheus scrape caught **`vllm:num_requests_waiting` at its initial ramp peak of `51`** (`13` admitted to `RUNNING` + `51` waiting in `WAITING` = `64`) before steady-state decode settled at `32` running and `32` waiting — completing with **`0` KV preemptions and `0` errors**.
 
 ---
 
-## Blind Spot #5: Shared-Queue Fleet Math vs. the `193s–283s` Cold Boot (and Cost per Successful Teacher Task)
+## Blind Spot #5: Per-Call vs. 7-Call Task Economics — and Shared-Queue Fleet Math Against a 193s–283s Cold Boot
 
 In production, generating a 36-week Chilean annual curriculum is a **7-call workflow** (`1` annual outline followed by `6` parallel unit plans sharing `[system + normative_context + annual_outline]`). Because 30 of `Qwen3.6-35B-A3B`'s 40 layers are recurrent **GatedDeltaNet** blocks, vLLM `0.34.0` only snapshots prefix-cache state on **`512`-token boundaries** (`4 × block_size=128`; modeled in [`scripts/size_kv_cache.py`](https://github.com/lyncar98/vllm-scale-to-zero-gateway/blob/master/scripts/size_kv_cache.py)):
 - Sub-`512`-token system prompts got **`0.0%` prefix cache hits** (`0 / 54,870` queried tokens).
 - Crossing `2,048` tokens (`4 × 512`) and letting **Unit 1 prefill ~400 ms ahead of Units 2..6** pushed prefix cache hits to **`87.6%` (`2,176 / 2,483` tokens)** and cut unit TTFT **`8.4×` (`835 ms` → `99 ms`)**.
 
-### Bringing Back Part 3's Core Metric: Cost per Successful Teacher Task
+### Fixing the Denominator in Cost per Successful Teacher Task (7 Calls ≠ 1 Item)
 
-In [Part 3](https://medium.com/@lyndon.carlson/the-agent-is-the-workload-sizing-qwen3-6-for-real-agent-tasks-93b70093c886), we defined **cost per successful teacher task** — raw GPU cost divided by strict end-to-end verification pass rate — as the only economic number that matters (`compute_cost_per_successful_task()` in `benchmark_vllm_serving.py`). On 1 warm `$2.52/hr` `g7.2xlarge` at our **`90.97%` strict held-out Golden v2 pass rate**:
-- **Single interactive 7-call teacher request:** `14.65s` wall time, `$0.0103` raw GPU cost $\div$ `0.9097` = **`$0.0113` (`~$0.011`) per successful teacher task**.
-- **Pipelined 4-course wave (`28` calls at `c=24`):** `28.86s` per wave (`7.22s` and `$0.0051` raw GPU cost per 36-week course) $\div$ `0.9097` = **`$0.0056` per successful 36-week course**.
+In [Part 3](https://medium.com/@lyndon.carlson/the-agent-is-the-workload-sizing-qwen3-6-for-real-agent-tasks-93b70093c886), we defined **cost per successful teacher task** — raw GPU cost divided by end-to-end task pass rate — as the only economic metric that matters. Then, in our own first draft of this post, we divided the `$0.0103` raw GPU cost of a 7-call annual workflow by Golden v2's **`90.97%` (`282 / 310`) per-item pass rate** to get `$0.0113`.
+
+That mixed a **7-call numerator** with a **single-call denominator**:
+- Even if all 7 calls failed independently at `90.97%`, compound task success would be `0.9097⁷ = 51.56%` (`$0.0103 / 0.5156 = $0.0200` per task; `compute_compound_task_pass_rate()` in `benchmark_vllm_serving.py`).
+- Worse, `6` of the `7` calls in an annual plan are **unit plans**, which scored `40.0%` on Golden v2's strict body-footer hour regex!
+
+To measure the **true task-level pass rate** rather than guessing from single-call averages, we ran **`64` complete end-to-end 7-call annual workflows (`448` live LLM calls, `1.23M` tokens across 16 held-out courses × 4 school calendar/inclusion variants)** on our `g7.2xlarge` Blackwell pod ([`evals/task-level-7call-64-courses-audit.json`](https://github.com/lyncar98/hybrid-moe-posttraining/blob/main/evals/task-level-7call-64-courses-audit.json)). We graded each 7-call bundle against an explicit **teacher-usable task rubric**: *(1) all 7 calls terminate cleanly on `<|im_end|>`, (2) zero wrong-grade or cross-regime OA leaks across all 7 calls, (3) valid 6-unit 36-week annual outline, (4) 100% required OA citations across all 6 units, and (5) coherent pedagogical-hour allocation in every unit's heading or body*:
+
+![Table 4 — Call-Level vs. End-to-End 7-Call Task Pass Rate & Cost per Successful Teacher Task](./figures/table4-task-level-7call-cost-breakdown.png)
+
+- **Measured end-to-end teacher-usable task pass rate (`n = 64`):** **`45 / 64 = 70.31%`** (Wilson 95% CI `[58.2%, 80.1%]`) — with `61 / 64` (`95.31%`) clean EOS across all 7 calls, `63 / 64` (`98.44%`) zero cross-grade/regime leaks across all 7 calls, and `55 / 64` (`85.94%`) complete OA + EOS recall across all 7 calls. Empirical `70.31%` beats the naive sub-suite independence product (`(63/64) × (356/384)⁶ = 62.50%`) because unit-hour omissions cluster by course rather than failing independently.
+- **Resulting true cost per successful 7-call teacher task (`$2.52/hr` `g7.2xlarge`):**
+  - **Interactive single-teacher request:** `$0.0103 / 0.703125` = **`$0.0146` (`~$0.015`) per successful teacher task** (`$0.0130` at the 64-task sweep's `13.05s` mean / `10.25s` median isolated runtime, vs. `$0.0200` under naive `0.9097⁷` independence).
+  - **Pipelined 4-course wave (`28` calls at `c = 24`):** `$0.0051 / 0.703125` = **`$0.0073` per successful 36-week course** (`$0.0079` across the 56 batched courses at `7.97s/course` with 3,200-token unit budgets).
+  - *(Parser caveat: if a downstream consumer rejects heading-level hours and requires a regex-summed body footer across all 6 units simultaneously, end-to-end pass drops to `12 / 64 = 18.75%` [`$0.049–$0.055`/task] — which is why our production parser reads heading-or-footer hours and Stage 2 RPO-DPO targets explicit footer totals.)*
 
 ### Modeling Shared-Queue Cold Scale-Out Honestly
 
@@ -140,18 +143,12 @@ What happens when a school onboards **40 courses (`280` chained calls)** at once
 
 If you naively add `283s + 24.1s = 307.1s`, you assume the 1 already-warm pod sits idle while the other 15 pods boot — making scale-out look *slower* than 1 pod (`288.6s`). With a **shared work queue**, that warm pod keeps draining 4-course waves every `28.86s` (`~7.22s/course`) the entire time (`_simulate_shared_queue_cold_scale_out` in [`scripts/benchmark_vllm_serving.py`](https://github.com/lyncar98/vllm-scale-to-zero-gateway/blob/master/scripts/benchmark_vllm_serving.py)):
 
-| Fleet Topology (`40` Courses = `280` Calls, Shared Queue) | Warm Max Courses / Pod | **Pre-Warmed Fleet** | **1 Warm + Cold Pods on Warm EC2 (`193s` boot)** | **1 Warm + Karpenter From Zero (`283s` boot)** |
-| :--- | :---: | :---: | :---: | :---: |
-| **`1× g7.2xlarge` (Always-Warm Baseline)** | `40` (`10` waves) | **`288.6s` (`4.81m`)** | **`288.6s`** *(0 cold pods)* | **`288.6s`** *(0 cold pods)* |
-| **`4× g7.2xlarge`** | `10` | `77.1s` (`1.29m`) | `221.9s` (`3.70m`) | **`288.6s`** *(tie — warm pod claims all 40 by `259.7s`)* |
-| **`8× g7.2xlarge`** | `5` | `43.5s` (`0.73m`) | `212.4s` (`3.54m`) | **`288.6s`** *(tie — `0.0s` saved)* |
-| **`16× g7.2xlarge`** | `3` | **`24.1s` (`0.40m`)** | **`207.7s` (`3.46m`)** | **`288.6s`** *(tie — `0.0s` saved)* |
+![Table 5 — 40-Course School Onboarding (280 Chained Calls): Shared-Queue Warm vs. Cold Scale-Out](./figures/table5-shared-queue-fleet-cold-boot.png)
 
-Look at what shared-queue dynamics actually show:
-- **Cold pods on warm EC2 (`193s` boot):** By `t = 193s`, the 1 warm pod has already finished 24 courses (`6` waves at `173.2s`) and started wave 7 (`courses 25–28`, finishing at `202.0s`). The remaining `12` courses fan out across `15` newly ready pods (`<= 1` course/pod, `+14.65s`) and finish at **`207.7s`** — beating 1 pod's `288.6s` by `80.9s`, though cold-boot compilation still eats `93%` of elapsed wall time.
-- **Karpenter from zero (`283s` boot):** By `t = 259.7s`, the 1 warm pod has finished 36 courses and already claimed the final 4 courses (`finishing at 288.6s` — ~39 courses' worth of work done by `283s`). All 15 newly provisioned GPUs come ready to an **empty queue**, tying 1 pod (`288.6s`, **`0.0s` saved**) while burning 15× the cold-boot GPU bill.
+- **Cold pods on warm EC2 (`193s` boot):** By `t = 193s`, the 1 warm pod has already finished 24 courses (`6` waves at `173.2s`) and started wave 7 (`courses 25–28`, finishing at `202.0s`). The remaining `12` courses fan out across `15` newly ready pods (`<= 1` course/pod, `+14.65s`) and finish at **`207.7s`** on 16 pods (`221.9s` on 4 pods, `212.4s` on 8 pods) — beating 1 pod's `288.6s` by `80.9s`, though cold-boot compilation still eats `93%` of elapsed wall time.
+- **Karpenter from zero (`283s` boot):** By `t = 259.7s`, the 1 warm pod has finished 36 courses and already claimed the final 4 courses (`finishing at 288.6s` — ~39 courses' worth of work done by `283s`). All 15 newly provisioned GPUs come ready to an **empty queue**, tying 1 pod (**`288.6s`, `0.0s` saved**) while burning 15× the cold-boot GPU bill.
 
-The fair engineering takeaway — and the reason we changed our autoscaling policy — is straightforward: **reactive scale-out buys you little to nothing for a single 40-course school batch (`0s` saved from cold nodes, `~81s` on warm nodes).** Keep 1 baseline `$2.52/hr` Blackwell pod warm (`288.6s` and `$0.20` for an unplanned school batch), and **pre-warm** multi-replica fleets ahead of scheduled district onboarding windows (`24.1s` for 40 courses) or sustained multi-school backlogs (`200+` courses).
+The fair engineering takeaway — and the reason we changed our autoscaling policy — is straightforward: **reactive scale-out buys you little to nothing for a single 40-course school batch (`0s` saved from cold nodes, `~81s` on warm nodes).** Keep 1 baseline `$2.52/hr` Blackwell pod warm (`288.6s` and `$0.20` raw GPU time for an unplanned school batch), and **pre-warm** multi-replica fleets ahead of scheduled district onboarding windows (`24.1s` for 40 courses on 16 warm pods) or sustained multi-school backlogs (`200+` courses).
 
 ---
 
@@ -167,11 +164,11 @@ python scripts/eval_gate.py --profile v3-nvfp4
 python scripts/mix_audit.py --profile v3-production
 pytest -q
 
-# 2. Blackwell vLLM serving benchmark harness (n>=100 p99 guard, comparability audit, $/task & shared-queue fleet model)
+# 2. Blackwell vLLM serving benchmark harness (n>=100 p99 guard, comparability audit, 7-call $/task & shared-queue fleet model)
 git clone https://github.com/lyncar98/vllm-scale-to-zero-gateway.git
 cd vllm-scale-to-zero-gateway
 python scripts/benchmark_vllm_serving.py --reference-report
 pytest -q gateway/tests/test_benchmark_vllm_serving.py
 ```
 
-And if you have a single 32 GiB Blackwell GPU (`g7.2xlarge`), you can serve [`ChatLPO/qwen36-chile-sft-v3-nvfp4`](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4) directly with `vLLM >= 0.34.0` — where it cites real Chilean curriculum law, calls strict MCP tools at `100%`, delivers a verified teacher workflow for **`$0.011`**, and stops talking when it's done.
+And if you have a single 32 GiB Blackwell GPU (`g7.2xlarge`), you can serve [`ChatLPO/qwen36-chile-sft-v3-nvfp4`](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4) directly with `vLLM >= 0.34.0` — where it cites real Chilean curriculum law, calls strict MCP tools at `100%`, delivers a verified 7-call teacher workflow for **`~$0.015`** (`$0.0073` batched), and stops talking when it's done.
