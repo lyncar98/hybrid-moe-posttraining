@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip pytest ruff
+      - name: Run unit tests (stdlib-only auditors, statistical gates & PTQ policy rules)
+        run: pytest -q
+      - name: Smoke-test CLI entrypoints
+        run: |
+          python scripts/mix_audit.py --profile v1-poc
+          python scripts/mix_audit.py --profile v2-domain
+          python scripts/mix_audit.py --profile v3-production
+          python scripts/eval_gate.py --profile v1-poc
+          python scripts/eval_gate.py --profile v3-nvfp4
+          python scripts/quantize_nvfp4_modelopt.py --dry-run-config

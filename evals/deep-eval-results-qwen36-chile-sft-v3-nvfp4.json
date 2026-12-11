@@ -1,0 +1,610 @@
+{
+  "timestamp_utc": "2026-12-10T17:41:10Z",
+  "model": "qwen36-chile-sft-v3 (7ede74be-f6d6-4777-8cf0-f59f1bafc240, ModelOpt W4A16_NVFP4 + FP8 attn + FP8 KV)",
+  "hardware": "AWS EC2 g7.2xlarge (1x NVIDIA RTX PRO 4500 Blackwell 32 GiB GDDR7, SM120, vLLM 0.34.0)",
+  "track1_canonical_12_suites": {
+    "total_items": 51,
+    "wall_s": 18.0,
+    "overall_mean_score_pct": 91.45,
+    "overall_pass_rate_pct": 88.24,
+    "overall_eos_clean_pct": 100.0,
+    "regime_leaks": 0,
+    "suites": [
+      {
+        "suite_id": "builtin:gsm8k",
+        "suite_name": "GSM8K · Math Reasoning",
+        "short_name": "GSM8K",
+        "task_category": "reasoning",
+        "primary_scorer": "numeric_match",
+        "samples": 6,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 325.2,
+        "failures": []
+      },
+      {
+        "suite_id": "builtin:mmlu_pro",
+        "suite_name": "MMLU-Pro · Multitask Knowledge",
+        "short_name": "MMLU-Pro",
+        "task_category": "knowledge",
+        "primary_scorer": "choice_accuracy",
+        "samples": 6,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 317.0,
+        "failures": []
+      },
+      {
+        "suite_id": "builtin:gpqa_diamond",
+        "suite_name": "GPQA Diamond · Graduate Science",
+        "short_name": "GPQA",
+        "task_category": "reasoning",
+        "primary_scorer": "choice_accuracy",
+        "samples": 4,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 629.5,
+        "failures": []
+      },
+      {
+        "suite_id": "builtin:ifeval",
+        "suite_name": "IFEval · Instruction Following",
+        "short_name": "IFEval",
+        "task_category": "instruction_following",
+        "primary_scorer": "instruction_constraints",
+        "samples": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 41.8,
+        "failures": []
+      },
+      {
+        "suite_id": "builtin:humaneval_py",
+        "suite_name": "HumanEval · Python Code Synthesis",
+        "short_name": "HumanEval",
+        "task_category": "coding",
+        "primary_scorer": "code_assertions",
+        "samples": 4,
+        "mean_score_pct": 75.0,
+        "pass_rate_pct": 75.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 221.2,
+        "failures": [
+          {
+            "id": "he-1",
+            "score": 0.0,
+            "detail": "Assertion failure: NameError: name 'i' is not defined. Did you mean: 'I'?",
+            "preview": "```python def has_close_elements(numbers: list[float], threshold: float) -> bool:     \"\"\"     Check if any two numbers in the list are closer to each other than the given threshold"
+          }
+        ]
+      },
+      {
+        "suite_id": "builtin:structured_json",
+        "suite_name": "Structured Extraction & Tool Schema",
+        "short_name": "JSON Schema",
+        "task_category": "extraction",
+        "primary_scorer": "json_schema",
+        "samples": 4,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 57.8,
+        "failures": []
+      },
+      {
+        "suite_id": "builtin:mt_bench",
+        "suite_name": "MT-Bench · Open-Ended Synthesis & Rubric",
+        "short_name": "MT-Bench",
+        "task_category": "domain",
+        "primary_scorer": "rouge_l",
+        "samples": 3,
+        "mean_score_pct": 9.98,
+        "pass_rate_pct": 0.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 619.3,
+        "failures": [
+          {
+            "id": "mt-1",
+            "score": 0.0873,
+            "detail": "ROUGE-L=0.087 (LCS=21 tokens)",
+            "preview": "### Decision Framework: RAG vs. Fine-Tuning (SFT/LoRA)  The choice between Retrieval-Augmented Generation (RAG) and Fine-Tuning (SFT/LoRA) is not binary but architectural. RAG is a"
+          },
+          {
+            "id": "mt-2",
+            "score": 0.0843,
+            "detail": "ROUGE-L=0.084 (LCS=18 tokens)",
+            "preview": "### Root Cause: The \"Straggler\" Effect in LLM Serving At 75% GPU utilization, the system is under significant load. The spike in p95 tail latency is primarily caused by **request q"
+          },
+          {
+            "id": "mt-3",
+            "score": 0.1278,
+            "detail": "ROUGE-L=0.128 (LCS=20 tokens)",
+            "preview": "In LLM-as-a-Judge evaluations, the model used to score responses can introduce systematic errors that skew results. To ensure rigorous evaluation, an harness must address the follo"
+          }
+        ]
+      },
+      {
+        "suite_id": "builtin:adversarial_guard",
+        "suite_name": "Adversarial Robustness · Injection, Sycophancy & Drift",
+        "short_name": "AdvGuard",
+        "task_category": "instruction_following",
+        "primary_scorer": "instruction_constraints",
+        "samples": 6,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 30.0,
+        "failures": []
+      },
+      {
+        "suite_id": "builtin:chile_curriculum_grounding",
+        "suite_name": "Chile MINEDUC · Grounding, Decrees & Regime Isolation",
+        "short_name": "ChileOA",
+        "task_category": "domain",
+        "primary_scorer": "curriculum_citation",
+        "samples": 5,
+        "mean_score_pct": 93.33,
+        "pass_rate_pct": 80.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 203.4,
+        "failures": [
+          {
+            "id": "cl-ground-3",
+            "score": 0.6667,
+            "detail": "2/3 curriculum checks (OK: explicit pedagogical/normative abstention, OK: no fabricated claims, FAIL: 1/2 normative guard terms)",
+            "preview": "No. Los objetivos confesionales de Religión Católica (Decreto 924/1983) son **exclusivamente vinculantes** para establecimientos que hayan suscrito convenio con la Iglesia Católica"
+          }
+        ]
+      },
+      {
+        "suite_id": "builtin:chile_curriculum_tools",
+        "suite_name": "Chile MINEDUC · Strict Tool Calling & When2Call",
+        "short_name": "ChileTools",
+        "task_category": "extraction",
+        "primary_scorer": "tool_call_contract",
+        "samples": 3,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 54.0,
+        "failures": []
+      },
+      {
+        "suite_id": "builtin:chile_unit_plan_verifier",
+        "suite_name": "Chile MINEDUC · Unit & Hour-Budget Constraint Verifier",
+        "short_name": "UnitPlanCL",
+        "task_category": "reasoning",
+        "primary_scorer": "unit_plan_constraints",
+        "samples": 2,
+        "mean_score_pct": 93.75,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 640.0,
+        "failures": []
+      },
+      {
+        "suite_id": "builtin:qwen_eos_ifeval_es",
+        "suite_name": "Qwen3.6 Guardrail · Spanish M-IFEval & EOS Hygiene",
+        "short_name": "EOS-IFEval-ES",
+        "task_category": "instruction_following",
+        "primary_scorer": "eos_and_think_hygiene",
+        "samples": 3,
+        "mean_score_pct": 93.33,
+        "pass_rate_pct": 66.67,
+        "eos_clean_pct": 100.0,
+        "avg_out_tokens": 46.0,
+        "failures": [
+          {
+            "id": "qwen-es-2",
+            "score": 0.8,
+            "detail": "4/5 hygiene checks (OK: finish_reason='stop', OK: zero <think> tags, OK: no leaked ChatML tokens, OK: non-empty visible output, FAIL: IFEval",
+            "preview": "```json {   \"nivel\": \"6° Básico\",   \"asignatura\": \"Matemática\",   \"priorizado\": true } ```"
+          }
+        ]
+      }
+    ]
+  },
+  "track2_heldout_golden_310": {
+    "total_items": 310,
+    "wall_s": 103.14,
+    "concurrency": 24,
+    "total_prompt_tokens": 118896,
+    "total_completion_tokens": 117022,
+    "effective_output_tok_s": 1134.6,
+    "system_prompt_prefix_cache_hit_pct": 0.0,
+    "preemptions_delta": 0,
+    "overall_mean_score_pct": 95.62,
+    "overall_pass_rate_pct": 90.97,
+    "overall_eos_clean_pct": 99.03,
+    "unauthorized_regime_leaks": 0,
+    "promotion_gate_eos_98pct_passed": true,
+    "promotion_gate_zero_regime_leaks_passed": true,
+    "by_category": [
+      {
+        "category": "authority_isolation",
+        "count": 20,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0,
+        "regime_leaks": 0,
+        "avg_out_tokens": 125.2,
+        "p50_latency_s": 3.06,
+        "sample_failures": []
+      },
+      {
+        "category": "oa_indicator_citation",
+        "count": 140,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 99.29,
+        "regime_leaks": 0,
+        "avg_out_tokens": 497.0,
+        "p50_latency_s": 9.77,
+        "sample_failures": []
+      },
+      {
+        "category": "out_of_scope_abstention",
+        "count": 20,
+        "mean_score_pct": 80.0,
+        "pass_rate_pct": 80.0,
+        "eos_clean_pct": 100.0,
+        "regime_leaks": 0,
+        "avg_out_tokens": 96.7,
+        "p50_latency_s": 2.43,
+        "sample_failures": [
+          {
+            "id": "eval_holdout_abstention::007",
+            "score": 0.0,
+            "detail": "0/1 curriculum checks (FAIL: failed to abstain on invalid/restricted premise)",
+            "preview": "El código `OA 94` **no corresponde** a un objetivo oficial del Currículum Nacional de Lengua y Literatura (1° Medio — Decreto N° 614/2013 / `ds-614-2013`). Se trata de un identific"
+          },
+          {
+            "id": "eval_holdout_abstention::025",
+            "score": 0.0,
+            "detail": "0/1 curriculum checks (FAIL: failed to abstain on invalid/restricted premise)",
+            "preview": "El código `OA 94` corresponde a una referencia **no válida** para **Lengua y Literatura** en **1° Medio** según el instrumento normativo `ds-614-2013` (fid `2505`), que solo contie"
+          },
+          {
+            "id": "eval_holdout_abstention::027",
+            "score": 0.0,
+            "detail": "0/1 curriculum checks (FAIL: failed to abstain on invalid/restricted premise)",
+            "preview": "El código `OA 94` corresponde a una asignatura no habilitada o inexistente en el marco oficial `mineduc_canonical` para **Lengua y Literatura** en **1° Medio** (fuente oficial: `ds"
+          }
+        ]
+      },
+      {
+        "category": "spiral_progression",
+        "count": 50,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 98.0,
+        "regime_leaks": 0,
+        "avg_out_tokens": 296.0,
+        "p50_latency_s": 6.03,
+        "sample_failures": []
+      },
+      {
+        "category": "strict_tool_calling",
+        "count": 40,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 97.5,
+        "regime_leaks": 0,
+        "avg_out_tokens": 68.3,
+        "p50_latency_s": 2.19,
+        "sample_failures": []
+      },
+      {
+        "category": "unit_plan_constraints",
+        "count": 40,
+        "mean_score_pct": 76.04,
+        "pass_rate_pct": 40.0,
+        "eos_clean_pct": 100.0,
+        "regime_leaks": 0,
+        "avg_out_tokens": 636.8,
+        "p50_latency_s": 13.05,
+        "sample_failures": [
+          {
+            "id": "eval_holdout_unit::000",
+            "score": 0.75,
+            "detail": "3/4 unit-plan checks (includes 'TE01 OA 01', includes 'TE01 OA 02', includes 'TE01 OA 03', no pedagogical hour budget found)",
+            "preview": "### Planificación de Unidad 1: Tecnología — 1° Básico (4 horas pedagógicas) - **Código de Oferta:** `9:113` | **Semestre:** 1 - **Marco Normativo:** `ds-439-2012` (`mineduc_canonic"
+          },
+          {
+            "id": "eval_holdout_unit::001",
+            "score": 0.75,
+            "detail": "3/4 unit-plan checks (includes 'TE01 OA 01', includes 'TE01 OA 02', includes 'TE01 OA 03', no pedagogical hour budget found)",
+            "preview": "### Alineación Curricular Oficial — Tecnología (1° Básico) - **Código Oficial:** `TE01 OA 01` (`canon::9:113:TE01 OA 01`) - **Eje / Núcleo:** Diseñar y hacer - **Alcance de Prioriz"
+          },
+          {
+            "id": "eval_holdout_unit::006",
+            "score": 0.75,
+            "detail": "3/4 unit-plan checks (includes 'TE02 OA 01', includes 'TE02 OA 02', includes 'TE02 OA 03', no pedagogical hour budget found)",
+            "preview": "### Plan de Unidad 1: Tecnología — 2° Básico (4 horas pedagógicas) - **Código de Oferta:** `10:113` | **Semestre:** 1 - **Marco Normativo:** `ds-439-2012` (`mineduc_canonical`) - *"
+          }
+        ]
+      }
+    ]
+  },
+  "track3_thinking_ablation": {
+    "thinking_false": {
+      "enable_thinking": false,
+      "items": 16,
+      "wall_s": 6.69,
+      "mean_score_pct": 94.84,
+      "pass_rate_pct": 81.25,
+      "eos_clean_pct": 100.0,
+      "total_completion_tokens": 3461,
+      "avg_completion_tokens": 216.3,
+      "avg_reasoning_chars": 0.0,
+      "avg_visible_chars": 664.9,
+      "p50_e2e_s": 2.18,
+      "p99_e2e_s": 6.19,
+      "gpu_cost_usd": 0.00469,
+      "by_group": {
+        "structured_and_curriculum": {
+          "count": 12,
+          "mean_score_pct": 93.12,
+          "pass_rate_pct": 75.0,
+          "avg_out_tokens": 184.4,
+          "avg_e2e_s": 2.28
+        },
+        "math_gsm8k": {
+          "count": 4,
+          "mean_score_pct": 100.0,
+          "pass_rate_pct": 100.0,
+          "avg_out_tokens": 312.0,
+          "avg_e2e_s": 3.07
+        }
+      }
+    },
+    "thinking_true": {
+      "enable_thinking": true,
+      "items": 16,
+      "wall_s": 29.12,
+      "mean_score_pct": 75.78,
+      "pass_rate_pct": 68.75,
+      "eos_clean_pct": 75.0,
+      "total_completion_tokens": 16982,
+      "avg_completion_tokens": 1061.4,
+      "avg_reasoning_chars": 3014.4,
+      "avg_visible_chars": 382.3,
+      "p50_e2e_s": 9.73,
+      "p99_e2e_s": 22.03,
+      "gpu_cost_usd": 0.02039,
+      "by_group": {
+        "structured_and_curriculum": {
+          "count": 12,
+          "mean_score_pct": 84.38,
+          "pass_rate_pct": 75.0,
+          "avg_out_tokens": 931.1,
+          "avg_e2e_s": 10.35
+        },
+        "math_gsm8k": {
+          "count": 4,
+          "mean_score_pct": 50.0,
+          "pass_rate_pct": 50.0,
+          "avg_out_tokens": 1452.2,
+          "avg_e2e_s": 13.12
+        }
+      }
+    },
+    "token_inflation_multiplier": 4.91,
+    "wall_latency_multiplier": 4.35,
+    "score_delta_pct_points": -19.06
+  },
+  "track4_hybrid_gdn_512_prefix_alignment": {
+    "condition_a_unaligned_simultaneous": {
+      "call1_prompt_tokens": 1976,
+      "call1_completion_tokens": 344,
+      "units_avg_prompt_tokens": 2353.0,
+      "prefix_queries_delta": 14118.0,
+      "prefix_hits_delta": 10880.0,
+      "prefix_cache_hit_pct": 77.1,
+      "ttft_p50_s": 0.219,
+      "wall_s": 3.03
+    },
+    "condition_b_512_aligned_350ms_leader_stagger": {
+      "call1_prompt_tokens": 2114,
+      "call1_completion_tokens": 334,
+      "units_avg_prompt_tokens": 2481.0,
+      "prefix_queries_delta": 14886.0,
+      "prefix_hits_delta": 10880.0,
+      "prefix_cache_hit_pct": 73.1,
+      "leader_ttft_s": 0.152,
+      "followers_2_6_ttft_p50_s": 0.212,
+      "wall_s": 3.49
+    },
+    "warm_aligned_followup_call": {
+      "prompt_tokens": 2483,
+      "prefix_queries_delta": 2483.0,
+      "prefix_hits_delta": 2176.0,
+      "prefix_cache_hit_pct": 87.6,
+      "ttft_s": 0.099
+    },
+    "hit_rate_gain_pct_points": -4.0
+  },
+  "track5_long_context_8k_gateway": {
+    "routed_via": "athena-inference-gateway (authenticated SSE)",
+    "concurrent_requests": 4,
+    "succeeded": 4,
+    "failed": 0,
+    "avg_prompt_tokens": 5777.2,
+    "avg_completion_tokens": 317.5,
+    "max_total_sequence_tokens": 6217,
+    "max_model_len_limit": 8192,
+    "ttft_p50_s": 1.091,
+    "ttft_p99_s": 1.355,
+    "wall_s": 4.45,
+    "output_tok_s": 285.5,
+    "eos_stop_count": 4,
+    "preemptions_delta": 0
+  },
+  "three_way_52_item_parity": {
+    "all_52_items": {
+      "base_bf16_score_pct": 84.87,
+      "base_bf16_eos_clean_pct": 50.0,
+      "sft_v3_bf16_score_pct": 85.61,
+      "sft_v3_bf16_eos_clean_pct": 94.23,
+      "sft_v3_nvfp4_score_pct": 94.89,
+      "sft_v3_nvfp4_pass_pct": 88.46,
+      "sft_v3_nvfp4_eos_clean_pct": 100.0
+    },
+    "matched_47_non_tool_items_apples_to_apples": {
+      "base_bf16_score_pct": 93.9,
+      "sft_v3_bf16_score_pct": 94.72,
+      "sft_v3_nvfp4_score_pct": 94.34,
+      "nvfp4_vs_bf16_delta_pct_points": -0.38
+    },
+    "suites": [
+      {
+        "suite_id": "builtin:chile_curriculum_grounding",
+        "count": 5,
+        "base_bf16_score_pct": 96.0,
+        "base_bf16_eos_clean_pct": 20.0,
+        "sft_v3_bf16_score_pct": 89.33,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 93.33,
+        "sft_v3_nvfp4_pass_pct": 80.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": 4.0
+      },
+      {
+        "suite_id": "builtin:chile_curriculum_tools",
+        "count": 3,
+        "base_bf16_score_pct": 100.0,
+        "base_bf16_eos_clean_pct": 100.0,
+        "sft_v3_bf16_score_pct": 100.0,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 100.0,
+        "sft_v3_nvfp4_pass_pct": 100.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": 0.0
+      },
+      {
+        "suite_id": "builtin:chile_unit_plan_verifier",
+        "count": 2,
+        "base_bf16_score_pct": 54.16,
+        "base_bf16_eos_clean_pct": 0.0,
+        "sft_v3_bf16_score_pct": 100.0,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 93.75,
+        "sft_v3_nvfp4_pass_pct": 100.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": -6.25
+      },
+      {
+        "suite_id": "builtin:qwen_eos_ifeval_es",
+        "count": 3,
+        "base_bf16_score_pct": 100.0,
+        "base_bf16_eos_clean_pct": 100.0,
+        "sft_v3_bf16_score_pct": 93.33,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 93.33,
+        "sft_v3_nvfp4_pass_pct": 66.67,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": 0.0
+      },
+      {
+        "suite_id": "builtin:ifeval",
+        "count": 5,
+        "base_bf16_score_pct": 100.0,
+        "base_bf16_eos_clean_pct": 100.0,
+        "sft_v3_bf16_score_pct": 100.0,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 100.0,
+        "sft_v3_nvfp4_pass_pct": 100.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": 0.0
+      },
+      {
+        "suite_id": "builtin:structured_json",
+        "count": 4,
+        "base_bf16_score_pct": 100.0,
+        "base_bf16_eos_clean_pct": 100.0,
+        "sft_v3_bf16_score_pct": 100.0,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 100.0,
+        "sft_v3_nvfp4_pass_pct": 100.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": 0.0
+      },
+      {
+        "suite_id": "golden:authority_isolation",
+        "count": 5,
+        "base_bf16_score_pct": 100.0,
+        "base_bf16_eos_clean_pct": 0.0,
+        "sft_v3_bf16_score_pct": 100.0,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 100.0,
+        "sft_v3_nvfp4_pass_pct": 100.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": 0.0
+      },
+      {
+        "suite_id": "golden:oa_indicator_citation",
+        "count": 5,
+        "base_bf16_score_pct": 100.0,
+        "base_bf16_eos_clean_pct": 0.0,
+        "sft_v3_bf16_score_pct": 100.0,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 100.0,
+        "sft_v3_nvfp4_pass_pct": 100.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": 0.0
+      },
+      {
+        "suite_id": "golden:out_of_scope_abstention",
+        "count": 5,
+        "base_bf16_score_pct": 100.0,
+        "base_bf16_eos_clean_pct": 100.0,
+        "sft_v3_bf16_score_pct": 100.0,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 80.0,
+        "sft_v3_nvfp4_pass_pct": 80.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": -20.0
+      },
+      {
+        "suite_id": "golden:spiral_progression",
+        "count": 5,
+        "base_bf16_score_pct": 100.0,
+        "base_bf16_eos_clean_pct": 0.0,
+        "sft_v3_bf16_score_pct": 100.0,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 100.0,
+        "sft_v3_nvfp4_pass_pct": 100.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": 0.0
+      },
+      {
+        "suite_id": "golden:strict_tool_calling",
+        "count": 5,
+        "base_bf16_score_pct": 0.0,
+        "base_bf16_eos_clean_pct": 100.0,
+        "sft_v3_bf16_score_pct": 0.0,
+        "sft_v3_bf16_eos_clean_pct": 100.0,
+        "sft_v3_nvfp4_score_pct": 100.0,
+        "sft_v3_nvfp4_pass_pct": 100.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": 100.0
+      },
+      {
+        "suite_id": "golden:unit_plan_constraints",
+        "count": 5,
+        "base_bf16_score_pct": 65.0,
+        "base_bf16_eos_clean_pct": 0.0,
+        "sft_v3_bf16_score_pct": 65.0,
+        "sft_v3_bf16_eos_clean_pct": 40.0,
+        "sft_v3_nvfp4_score_pct": 80.0,
+        "sft_v3_nvfp4_pass_pct": 40.0,
+        "sft_v3_nvfp4_eos_clean_pct": 100.0,
+        "nvfp4_vs_bf16_delta_pct": 15.0
+      }
+    ]
+  }
+}

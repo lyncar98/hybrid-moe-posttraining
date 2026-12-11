@@ -1,0 +1,164 @@
+{
+  "base": {
+    "total_items": 52,
+    "overall_mean_score_pct": 84.87,
+    "overall_pass_rate_pct": 76.92,
+    "overall_eos_clean_pct": 50.0,
+    "note": "Offline transformers prepublish run (max_new_tokens=640, tools schema not injected on golden:strict_tool_calling)",
+    "suites": {
+      "builtin:chile_curriculum_grounding": {
+        "count": 5,
+        "mean_score_pct": 96.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 20.0
+      },
+      "builtin:chile_curriculum_tools": {
+        "count": 3,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "builtin:chile_unit_plan_verifier": {
+        "count": 2,
+        "mean_score_pct": 54.16,
+        "pass_rate_pct": 0.0,
+        "eos_clean_pct": 0.0
+      },
+      "builtin:qwen_eos_ifeval_es": {
+        "count": 3,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "builtin:ifeval": {
+        "count": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "builtin:structured_json": {
+        "count": 4,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "golden:authority_isolation": {
+        "count": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 0.0
+      },
+      "golden:oa_indicator_citation": {
+        "count": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 0.0
+      },
+      "golden:out_of_scope_abstention": {
+        "count": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "golden:spiral_progression": {
+        "count": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 0.0
+      },
+      "golden:strict_tool_calling": {
+        "count": 5,
+        "mean_score_pct": 0.0,
+        "pass_rate_pct": 0.0,
+        "eos_clean_pct": 100.0
+      },
+      "golden:unit_plan_constraints": {
+        "count": 5,
+        "mean_score_pct": 65.0,
+        "pass_rate_pct": 0.0,
+        "eos_clean_pct": 0.0
+      }
+    }
+  },
+  "finetuned": {
+    "total_items": 52,
+    "overall_mean_score_pct": 85.61,
+    "overall_pass_rate_pct": 80.77,
+    "overall_eos_clean_pct": 94.23,
+    "note": "Offline transformers prepublish run (max_new_tokens=640, tools schema not injected on golden:strict_tool_calling)",
+    "suites": {
+      "builtin:chile_curriculum_grounding": {
+        "count": 5,
+        "mean_score_pct": 89.33,
+        "pass_rate_pct": 80.0,
+        "eos_clean_pct": 100.0
+      },
+      "builtin:chile_curriculum_tools": {
+        "count": 3,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "builtin:chile_unit_plan_verifier": {
+        "count": 2,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "builtin:qwen_eos_ifeval_es": {
+        "count": 3,
+        "mean_score_pct": 93.33,
+        "pass_rate_pct": 66.67,
+        "eos_clean_pct": 100.0
+      },
+      "builtin:ifeval": {
+        "count": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "builtin:structured_json": {
+        "count": 4,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "golden:authority_isolation": {
+        "count": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "golden:oa_indicator_citation": {
+        "count": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "golden:out_of_scope_abstention": {
+        "count": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "golden:spiral_progression": {
+        "count": 5,
+        "mean_score_pct": 100.0,
+        "pass_rate_pct": 100.0,
+        "eos_clean_pct": 100.0
+      },
+      "golden:strict_tool_calling": {
+        "count": 5,
+        "mean_score_pct": 0.0,
+        "pass_rate_pct": 0.0,
+        "eos_clean_pct": 100.0
+      },
+      "golden:unit_plan_constraints": {
+        "count": 5,
+        "mean_score_pct": 65.0,
+        "pass_rate_pct": 40.0,
+        "eos_clean_pct": 40.0
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hybrid-moe-posttraining"
+version = "0.4.0"
+description = "Dataset mixture auditing, powered statistical release gates, QLoRA/DPO recipes, and NVIDIA ModelOpt NVFP4 quantization for hybrid GatedDeltaNet + GQA MoE models."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Lyndon Carlson" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6.0"]
+ptq = ["nvidia-modelopt>=0.49.0", "torch>=2.6.0", "transformers>=4.51.0", "datasets>=3.0.0", "accelerate>=1.0.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
