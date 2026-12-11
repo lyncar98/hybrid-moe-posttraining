@@ -11,21 +11,21 @@
 
 ## Why this exists
 
-Our first 35B hybrid Mixture-of-Experts fine-tune ([`ChatLPO/qwen36-35b-a3b-travel-latam-mixed-qlora`](https://huggingface.co/ChatLPO/qwen36-35b-a3b-travel-latam-mixed-qlora)) passed offline BF16 merge parity (`0.0` rounding error) and dynamic FP8 quantization (`0.999021` cosine similarity) — then failed to emit a clean end-of-sequence stop on **3 of 4 prompts (`25.0%` EOS clean rate)**.
+Our first 35B hybrid Mixture-of-Experts fine-tune ([`ChatLPO/qwen36-35b-a3b-travel-latam-mixed-qlora`](https://huggingface.co/ChatLPO/qwen36-35b-a3b-travel-latam-mixed-qlora)) trained on 55,000 off-template rows (`0%` ChatML), passed offline BF16 merge parity (`0.0` rounding error) and dynamic FP8 quantization (`0.999021` cosine similarity) — and was immediately blocked by our post-merge smoke check after failing to emit a clean end-of-sequence stop on **3 of 4 prompts (`25.0%` EOS clean rate)**.
 
 Cosine parity verifies merge math. It does not verify that a fine-tuned model still knows how to stop talking, invoke strict tool schemas, or abstain when asked about fabricated domain codes.
 
-This repository packages the **pre-training dataset auditors, QLoRA & NLL-anchored DPO recipes, NVIDIA ModelOpt `0.49.0` `W4A16_NVFP4` post-training quantization script, and powered statistical release gates** we built to take `Qwen/Qwen3.6-35B-A3B` (`30` GatedDeltaNet linear-attention layers + `10` GQA layers, `256` routed experts top-8 active) from that failed 55,000-row PoC to our production 9,239-row Blackwell checkpoint ([`ChatLPO/qwen36-chile-sft-v3-nvfp4`](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4)):
+This repository packages the **pre-training dataset auditors, QLoRA & NLL-anchored DPO recipes, NVIDIA ModelOpt `0.49.0` `W4A16_NVFP4` post-training quantization script, and powered statistical release gates** we built to take `Qwen/Qwen3.6-35B-A3B` (`30` GatedDeltaNet linear-attention layers + `10` GQA layers, `256` routed experts top-8 active) from that blocked 55,000-row PoC to our production 9,239-row Blackwell checkpoint ([`ChatLPO/qwen36-chile-sft-v3-nvfp4`](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4)):
 
 - **Primary fine-tuning wins (EOS termination, closed-world statutory grounding & strict tool calling):**
   1. **Bounded-budget EOS recovery:** `25.0%` (`1/4` smoke prompts in `v1-poc`) and `50.0%` (`26/52` on untuned Base `Qwen3.6-35B-A3B`) &rarr; **`100.0%`** (`52/52` paired, exact McNemar `p = 2.98e-8`) and **`99.03%`** (`307/310` on zero-leakage hidden evaluation, Wilson 95% CI `[97.19%, 99.67%]`).
   2. **EOS-gated + decree-verified delivery (`44.7%` &rarr; `91.5%`):** On a naive additive keyword rubric (`n = 47`), untuned Base appeared to score `93.90%` vs. SFT-v3's `94.72%` — because positive-only keyword matching rewarded truncated mid-sentence answers (`55.3%` truncated on Base) and invented Chilean statutes (`Decreto Supremo N° 418/2012`, `Decreto Supremo N° 462/2022`). Zeroing out fabricated decrees and mid-sentence truncations (`grade_grounded_response()` in [`scripts/eval_gate.py`](scripts/eval_gate.py)) separates Base (**`21/47 = 44.7%`**) from SFT-v3 NVFP4 (**`43/47 = 91.5%`**, `+46.8 pp`, exact McNemar `p = 4.77e-7`), including multi-OA unit-plan verification (`0/2` &rarr; `2/2`).
   3. **Live `qwen3_coder` strict MCP wire-schema tool calling:** **`40/40 = 100.0%`** on held-out Golden v2 + `3/3` builtin (`43/43`, Wilson 95% CI `[91.8%, 100.0%]`).
-- **Less data, 14× lower loss — with explicit holdout & PII audit mechanics:** Cutting `55,000` untemplated rows down to **`9,239` 100%-ChatML governed rows** (`assistant_only_loss=True`, `enable_thinking=False`) drove supervised loss from `1.6532` down to **`0.1194`**. Contamination (`0 / 310` collisions) is enforced via pre-synthesis SQL exclusion of `32` `Grade × Subject` offerings (`269` OAs) plus `13`-gram + exact-prompt scanning (`scan_jsonl_contamination`); PII hygiene (`0` hits) combines public statutory provenance (`CC-BY-4.0` MINEDUC decrees + `MIT` UltraChat, zero school telemetry), Modulo-11 Chilean RUT / email / `+56` phone corpus scanning (`scan_pii_patterns`), and a `22`-prompt memorization smoke check.
-- **`3.07×` Blackwell NVFP4 compression within single-item sample granularity:** Compressing the `71.93 GB` merged BF16 checkpoint down to **`21.81 GiB`** (`W4A16_NVFP4` on MoE/MLP + `FP8` on GQA & large GatedDeltaNet projections + `FP8` KV cache, keeping MoE routers and recurrent `in_proj_a/b` + `conv1d` in `BF16`) scored `94.34%` vs. `94.72%` BF16 across `n = 47` matched tasks (`-0.38 pp`, inside the `1/47 = 2.13 pp` single-item step size — ruling out coarse quantization collapse while running on a single 32 GiB AWS `g7.2xlarge` at **`1,300.5 tok/s`**, `$0.538 / 1M` output tokens). Small `4–6` item canonical ML checks (`28/29` across GSM8K, MMLU-Pro, GPQA, IFEval, JSON, HumanEval) are treated strictly as coarse anti-collapse smoke probes (`Wilson 95% CI [82.8%, 99.4%]`), not proof of zero general-capability regression.
-- **`enable_thinking` budget vs. cost/latency trade-off disentangled:** Under a fixed `max_tokens=2048` production cap (`16` paired tasks), leaving `<think>` enabled inflated output tokens by **`4.91×`** and wall latency / GPU cost by **`4.35×`**. The accompanying `-19.06 pp` accuracy drop (`94.84%` &rarr; `75.78%`, `75.0%` clean EOS) reflects **2K token-budget starvation** (`2/4` GSM8K items cut off mid-`<think>` before emitting `#### <answer>`), not intrinsic reasoning degradation (`audit_thinking_ablation()` in [`scripts/eval_gate.py`](scripts/eval_gate.py)).
+- **Less data, 14× lower loss — with explicit holdout & PII audit mechanics:** Cutting `55,000` untemplated rows down to **`9,239` 100%-ChatML governed rows** (`assistant_only_loss=True`, `enable_thinking=False`) drove supervised loss from `1.6532` down to **`0.1194`**. Contamination (`0 / 310` collisions) is enforced via pre-synthesis SQL exclusion of `32` `Grade × Subject` offerings (`269` OAs) plus `13`-gram + exact-prompt scanning (`scan_jsonl_contamination`); PII hygiene (`0` hits) combines public statutory provenance (`CC-BY-4.0` MINEDUC decrees + `MIT` UltraChat, zero school telemetry), Modulo-11 Chilean RUT (`is_valid_chilean_rut`, matching valid-format check-digit IDs while ignoring curriculum year ranges) / email / `+56` phone corpus scanning (`scan_pii_patterns`), and a `22`-prompt memorization smoke check.
+- **`3.07×` Blackwell NVFP4 compression (`coarse_smoke_non_inferiority` framing):** Compressing the `71.93 GB` merged BF16 checkpoint down to **`21.81 GiB`** (`W4A16_NVFP4` on MoE/MLP + `FP8` on GQA & large GatedDeltaNet projections + `FP8` KV cache, keeping MoE routers and recurrent `in_proj_a/b` + `conv1d` in `BF16`) scored `94.34%` vs. `94.72%` BF16 across `n = 47` matched tasks (`-0.38 pp`, inside the `1/47 = 2.13 pp` single-item step size — establishing coarse non-inferiority against quantization collapse while running on a single 32 GiB AWS `g7.2xlarge` at **`1,300.5 tok/s`**, `$0.538 / 1M` output tokens, and **`$0.0113` per successful teacher task**). Small `4–6` item canonical ML checks (**`34/35 = 97.1%`** across GSM8K `6/6`, MMLU-Pro `6/6`, GPQA `4/4`, IFEval `5/5`, Strict JSON `4/4`, AdvGuard `6/6`, and HumanEval `3/4`) are typed strictly as diagnostic anti-collapse smoke probes (`Wilson 95% CI [85.5%, 99.5%]`), not proof of zero general-capability regression.
+- **`enable_thinking` right-censored 2K bounds vs. measured 7K uncapped cost:** Under a fixed `max_tokens=2048` production cap (`16` paired tasks), leaving `<think>` enabled hit the 2,048-token ceiling on `4/16` items, yielding **right-censored lower-bound multipliers of `>= 4.91×` tokens and `>= 4.35×` latency/cost** alongside a budget-starved `-19.06 pp` drop (`2/4` GSM8K items cut off mid-`<think>`). Re-running the exact 16 items uncapped at `max_tokens=7000` (`0` truncations, `16/16` clean EOS; [`evals/followup-uncapped-thinking-and-unit40-audit.json`](evals/followup-uncapped-thinking-and-unit40-audit.json)) confirmed **all `4/4` (`100%`) GSM8K items pass** (`gsm8k-2` required `3,330` tokens / `26.43s`; **`4.61×` GSM8K tokens**, **`4.08×` GSM8K latency**), while across all 16 items thinking consumed **`20,635` vs. `4,702` tokens (`4.39×`)** and still trailed thinking-off by `-5.78 pp` (`89.84%` vs. `95.62%`) due to off-distribution `<think>` drift (`audit_thinking_ablation()` in [`scripts/eval_gate.py`](scripts/eval_gate.py)).
 
-For the companion **scale-to-zero EKS inference gateway, Karpenter/KEDA manifests, S3-to-NVMe fast weight sync, and Hybrid GatedDeltaNet `512`-token prefix-cache sizer**, see [`lyncar98/vllm-scale-to-zero-gateway`](https://github.com/lyncar98/vllm-scale-to-zero-gateway).
+For the companion **scale-to-zero EKS inference gateway, Karpenter/KEDA manifests, S3-to-NVMe fast weight sync, and Hybrid GatedDeltaNet `512`-token prefix-cache sizer** (building on [`aws-samples/sample-eks-inference-benchmarking-tool`](https://github.com/aws-samples/sample-eks-inference-benchmarking-tool)), see [`lyncar98/vllm-scale-to-zero-gateway`](https://github.com/lyncar98/vllm-scale-to-zero-gateway).
 
 ---
 
@@ -41,11 +41,13 @@ recipes/
   dpo_nll_anchor.yaml         Iterative RPO-DPO (`loss_type=["sigmoid", "sft"]`, `precompute_ref_log_probs=True`)
   lambda_sweep_and_merge.md   Exact 0.0-error offline BF16 merge & merge-time lambda-sweep runbook
 evals/
-  deep-eval-results-*.json    5-track live Blackwell SM120 evaluation (310 held-out items, thinking ablation, 512-tok APC)
+  deep-eval-results-*.json    5-track live Blackwell SM120 evaluation (310 held-out items, 2K thinking ablation, 512-tok APC)
+  followup-uncapped-*.json    Uncapped 7,000-token thinking ablation (0 truncations, 4/4 GSM8K) & 40-item unit-plan breakdown
   bf16-prepublish-*.json      Paired Base vs. SFT-BF16 vs. SFT-NVFP4 fidelity baseline
   results-g7-2xlarge-*.json   Concurrency sweep (c=1, 8, 32, 64) and multi-shot curriculum prefix-cache benchmarks
 docs/
-  finetuning-hillclimb-recipe.md  Full post-mortem of Run 1 (`v1-poc`) and the 4-stage verifier-driven hillclimb design
+  finetuning-hillclimb-recipe.md            Full post-mortem of Run 1 (`v1-poc`) and the 4-stage verifier-driven hillclimb design
+  part5-blackwell-nvfp4-curriculum-engine.md  Part 5 technical writeup & five benchmark audits
 tests/                        Fast stdlib-only unit test suite (runs in <0.5s with zero GPU or network dependencies)
 ```
 
@@ -56,7 +58,7 @@ tests/                        Fast stdlib-only unit test suite (runs in <0.5s wi
 All pre-training auditors, statistical release gates, and mixed-precision quantization rule verifiers run on Python 3.11+ stdlib alone:
 
 ```bash
-# 1. Compare the failed 55k off-template v1 PoC against the 9,239-row governed v3 production mix
+# 1. Compare the blocked 55k off-template v1 PoC against the 9,239-row governed v3 production mix
 python scripts/mix_audit.py --profile v1-poc
 python scripts/mix_audit.py --profile v3-production
 
@@ -74,7 +76,8 @@ python scripts/eval_gate.py --plan-mde 0.05 --discordant-rate 0.10
 # 5. Inspect the exact Qwen3.5/3.6 Hybrid MoE mixed-precision NVFP4 layer policy
 python scripts/quantize_nvfp4_modelopt.py --dry-run-config
 
-# 6. Run the unit test suite
+# 6. Run Ruff + pytest unit test suite
+ruff check scripts tests
 pytest -q
 ```
 
@@ -103,12 +106,13 @@ Mixed-precision allocation across the 40 hybrid layers (`30` GatedDeltaNet + `10
 
 - **Public Model Weights & Model Card:** [`ChatLPO/qwen36-chile-sft-v3-nvfp4`](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4) (plus Run 1 post-mortem artifact [`ChatLPO/qwen36-35b-a3b-travel-latam-mixed-qlora`](https://huggingface.co/ChatLPO/qwen36-35b-a3b-travel-latam-mixed-qlora))
 - **Serving Infrastructure & Scale-to-Zero Gateway:** [`lyncar98/vllm-scale-to-zero-gateway`](https://github.com/lyncar98/vllm-scale-to-zero-gateway)
+- **AWS EKS Inference Benchmarking Reference:** [`aws-samples/sample-eks-inference-benchmarking-tool`](https://github.com/aws-samples/sample-eks-inference-benchmarking-tool)
 - **Medium Engineering Series & Technical Articles:**
   1. [“Plan My Whole Year”: The Request That Made Us Build Our Own Model](https://medium.com/@lyndon.carlson/plan-my-whole-year-the-request-that-made-us-build-our-own-model-18d82c57751a)
   2. [Before Our First Token: Building Inference That’s Safe to Turn On](https://medium.com/@lyndon.carlson/before-our-first-token-building-inference-thats-safe-to-turn-on-dfa3d7df6a40)
   3. [The Agent Is the Workload: Sizing Qwen3.6 for Real Agent Tasks](https://medium.com/@lyndon.carlson/the-agent-is-the-workload-sizing-qwen3-6-for-real-agent-tasks-93b70093c886)
   4. [We fine-tuned a 35B model and it forgot how to stop talking](https://medium.com/@lyndon.carlson/we-fine-tuned-a-35b-model-and-it-forgot-how-to-stop-talking-990a0e2edcc4)
-  5. [Part 5: Stopping on a Dime, Refusing Fake Laws, and Running in 4-Bit on One $2.52/hr Blackwell GPU](./docs/part5-blackwell-nvfp4-curriculum-engine.md)
+  5. [It Stops Talking Now: Fixing a 35B Fine-Tune, and Five Ways Our Benchmarks Lied](./docs/part5-blackwell-nvfp4-curriculum-engine.md)
   - *Related evaluation & governance background:* [Everyone Is Building AI Agents. Almost Nobody Is Evaluating Them Correctly.](https://medium.com/@lyndon.carlson/everyone-is-building-ai-agents-almost-nobody-is-evaluating-them-correctly-2e6e0e3a426d) · [Who Owns AI After It Ships?](https://medium.com/@lyndon.carlson/who-owns-ai-after-it-ships-9e17c58cee8f) · [Kimi K3 is not the story. China is rewriting the economics of frontier AI](https://medium.com/@lyndon.carlson/kimi-k3-is-not-the-story-china-is-rewriting-the-economics-of-frontier-ai-ce59d8f3c69e)
 
 ## License

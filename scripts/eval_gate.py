@@ -235,13 +235,13 @@ def audit_thinking_ablation(
     on_total_tokens: int,
     on_wall_s: float,
 ) -> dict:
-    """Separate `<think>` token-budget starvation from unconfounded latency/cost multipliers.
+    """Separate `<think>` token-budget starvation from latency/cost multipliers (noting censored lower bounds).
 
     When `enable_thinking=True` is evaluated under a tight `max_tokens` ceiling (e.g. 2,048),
     items that run out of budget mid-`<think>` before emitting a final answer (`on_eos_rate < 1.0`)
-    confound accuracy comparisons: the accuracy drop shows that thinking does not fit the token
-    budget, NOT that reasoning hurts quality at unconstrained budgets. By contrast, token and
-    wall-time/cost multipliers remain directly actionable operational measurements.
+    confound accuracy comparisons AND right-censor token/latency multipliers into lower bounds:
+    the truncated runs stopped only because they hit `max_tokens`, so unconstrained thinking
+    consumes at least `token_inflation_multiplier` tokens and `wall_latency_cost_multiplier` wall time.
     """
     if n_pairs <= 0 or max_tokens <= 0:
         raise ValueError("n_pairs and max_tokens must be positive")
@@ -252,6 +252,7 @@ def audit_thinking_ablation(
     eos_drop = off_eos_rate - on_eos_rate
     truncated_on_items = round((1.0 - on_eos_rate) * n_pairs)
     confounded_by_budget = truncated_on_items > 0 and eos_drop > 0.0
+    multipliers_are_lower_bounds = truncated_on_items > 0
     verdict = (
         "confounded_by_max_tokens_budget"
         if confounded_by_budget
@@ -266,13 +267,14 @@ def audit_thinking_ablation(
         "on_truncated_items": truncated_on_items,
         "token_inflation_multiplier": round(on_total_tokens / off_total_tokens, 2),
         "wall_latency_cost_multiplier": round(on_wall_s / off_wall_s, 2),
+        "multipliers_are_lower_bounds": multipliers_are_lower_bounds,
         "quality_verdict": verdict,
         "note": (
             f"{truncated_on_items}/{n_pairs} thinking-on responses truncated at max_tokens={max_tokens}; "
-            f"score delta ({score_delta * 100:+.2f} pp) reflects budget exhaustion, while "
-            f"{on_total_tokens / off_total_tokens:.2f}x token and {on_wall_s / off_wall_s:.2f}x latency/cost inflation hold regardless."
+            f"score delta ({score_delta * 100:+.2f} pp) reflects budget exhaustion, and "
+            f"{on_total_tokens / off_total_tokens:.2f}x token / {on_wall_s / off_wall_s:.2f}x latency multipliers are right-censored lower bounds."
             if confounded_by_budget
-            else "Both arms completed cleanly within max_tokens budget."
+            else "Both arms completed cleanly within max_tokens budget; accuracy and multipliers are uncensored."
         ),
     }
 
@@ -859,18 +861,44 @@ V3_NVFP4_STRUCTURAL = StructuralMetrics(
     unauthorized_regime_leaks=0,
 )
 
-V3_THINKING_ABLATION = audit_thinking_ablation(
-    n_pairs=16,
-    max_tokens=2048,
-    off_score=0.9484,
-    off_eos_rate=1.0,
-    off_total_tokens=3461,
-    off_wall_s=6.69,
-    on_score=0.7578,
-    on_eos_rate=0.75,
-    on_total_tokens=16982,
-    on_wall_s=29.12,
-)
+V3_THINKING_ABLATION = {
+    **audit_thinking_ablation(
+        n_pairs=16,
+        max_tokens=2048,
+        off_score=0.9484,
+        off_eos_rate=1.0,
+        off_total_tokens=3461,
+        off_wall_s=6.69,
+        on_score=0.7578,
+        on_eos_rate=0.75,
+        on_total_tokens=16982,
+        on_wall_s=29.12,
+    ),
+    "uncapped_followup_7000": audit_thinking_ablation(
+        n_pairs=16,
+        max_tokens=7000,
+        off_score=0.9562,
+        off_eos_rate=1.0,
+        off_total_tokens=4702,
+        off_wall_s=10.73,
+        on_score=0.8984,
+        on_eos_rate=1.0,
+        on_total_tokens=20635,
+        on_wall_s=36.87,
+    ),
+    "uncapped_gsm8k_4_7000": audit_thinking_ablation(
+        n_pairs=4,
+        max_tokens=7000,
+        off_score=1.0,
+        off_eos_rate=1.0,
+        off_total_tokens=1363,
+        off_wall_s=13.79,
+        on_score=1.0,
+        on_eos_rate=1.0,
+        on_total_tokens=6281,
+        on_wall_s=56.25,
+    ),
+}
 
 V3_NVFP4_SUITES: list[PairedSuiteInput] = [
     PairedSuiteInput(
@@ -917,26 +945,26 @@ V3_NVFP4_SUITES: list[PairedSuiteInput] = [
         note="Primary win #3 (live vLLM qwen3_coder): 40/40 held-out MCP wire-schema tool calls + 3/3 builtin tools = 43/43 (100.0%, Wilson 95% CI [91.8%, 100.0%]).",
     ),
     PairedSuiteInput(
-        name="authority_abstention_advguard_v3",
+        name="authority_and_abstention_v3",
         role="guardrail",
-        n=46,
-        n11=45,
+        n=40,
+        n11=35,
         n10=0,
         n01=1,
-        n00=0,
-        note="20/20 DS 924 & archived regime isolation + 20/20 factual abstention on fabricated OAs + 6/6 AdvGuard prompt-injection defense.",
+        n00=4,
+        note="20/20 DS 924 & archived regime isolation (0 unauthorized regime leaks) + 16/20 strict factual abstention on fabricated OAs = 36/40 (90.0%).",
     ),
     PairedSuiteInput(
         name="canonical_ml_and_json_smoke_v3",
         role="diagnostic",
-        n=29,
-        n11=28,
+        n=35,
+        n11=34,
         n10=0,
         n01=0,
         n00=1,
         note=(
-            "Coarse anti-collapse smoke probe ONLY (4-6 items/test: GSM8K 6/6, MMLU-Pro 6/6, GPQA 4/4, IFEval 5/5, JSON 4/4, HumanEval 3/4 = 28/29, "
-            "Wilson 95% CI [82.8%, 99.4%]; 4/4 sub-tests have [51.0%, 100.0%] CI — NOT powered to claim 'zero general-capability regression')."
+            "Coarse anti-collapse smoke probe ONLY (4-6 items/test: GSM8K 6/6, MMLU-Pro 6/6, GPQA 4/4, IFEval 5/5, JSON 4/4, AdvGuard 6/6, HumanEval 3/4 = 34/35 [97.1%], "
+            "Wilson 95% CI [85.5%, 99.5%]; 4/4 sub-tests have [51.0%, 100.0%] CI — NOT powered to claim 'zero general-capability regression')."
         ),
     ),
 ]
@@ -1023,15 +1051,25 @@ def format_report(gate_result: dict, power_table: list[dict]) -> str:
 
     if gate_result.get("thinking_ablation"):
         ta = gate_result["thinking_ablation"]
+        lb_prefix = ">=" if ta.get("multipliers_are_lower_bounds") else ""
         lines.append("")
         lines.append("3. Thinking-mode budget vs. latency/cost audit")
         lines.append(
             f"   verdict={ta['quality_verdict']}  |  "
-            f"tokens={ta['token_inflation_multiplier']:.2f}x  |  "
-            f"latency/cost={ta['wall_latency_cost_multiplier']:.2f}x  |  "
+            f"tokens={lb_prefix}{ta['token_inflation_multiplier']:.2f}x  |  "
+            f"latency/cost={lb_prefix}{ta['wall_latency_cost_multiplier']:.2f}x  |  "
             f"EOS={ta['off_eos_clean_rate'] * 100:.0f}% (off) vs {ta['on_eos_clean_rate'] * 100:.0f}% (on, max_tokens={ta['max_tokens_cap']})"
         )
         lines.append(f"   note: {ta['note']}")
+        if ta.get("uncapped_followup_7000"):
+            uf = ta["uncapped_followup_7000"]
+            lines.append(
+                f"   uncapped_followup (max_tokens={uf['max_tokens_cap']}): "
+                f"tokens={uf['token_inflation_multiplier']:.2f}x  |  "
+                f"latency/cost={uf['wall_latency_cost_multiplier']:.2f}x  |  "
+                f"EOS={uf['off_eos_clean_rate'] * 100:.0f}% vs {uf['on_eos_clean_rate'] * 100:.0f}%  |  "
+                f"delta={uf['score_delta_on_minus_off'] * 100:+.2f} pp (GSM8K 4/4=100%)"
+            )
 
     if gate_result["reasons"]:
         lines.append("")

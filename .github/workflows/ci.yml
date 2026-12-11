@@ -18,6 +18,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install test dependencies
         run: python -m pip install --upgrade pip pytest ruff
+      - name: Lint scripts and tests
+        run: ruff check scripts tests
       - name: Run unit tests (stdlib-only auditors, statistical gates & PTQ policy rules)
         run: pytest -q
       - name: Smoke-test CLI entrypoints

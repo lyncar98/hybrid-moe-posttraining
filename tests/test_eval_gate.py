@@ -258,12 +258,25 @@ def test_v3_nvfp4_production_profile_passes_powered_gate_and_quantization_parity
     assert by_name["eos_and_decree_gated_matched_47_v3"]["mcnemar_exact_p"] < 1e-6
     assert by_name["heldout_mineduc_golden_310_v3"]["n"] == 310
     assert by_name["canonical_ml_and_json_smoke_v3"]["role"] == "diagnostic"
+    assert by_name["canonical_ml_and_json_smoke_v3"]["n"] == 35
+    assert by_name["canonical_ml_and_json_smoke_v3"]["candidate_passes"] == 34
 
     parity = gate["structural"]["nvfp4_parity_audit"]
     assert parity["n"] == 47
     assert parity["within_single_item_noise"] is True
     assert parity["resolution_regime"] == "coarse_smoke_non_inferiority"
     assert gate["thinking_ablation"]["quality_verdict"] == "confounded_by_max_tokens_budget"
+    assert gate["thinking_ablation"]["multipliers_are_lower_bounds"] is True
+    uncapped = gate["thinking_ablation"]["uncapped_followup_7000"]
+    assert uncapped["quality_verdict"] == "unconfounded_quality_comparison"
+    assert uncapped["multipliers_are_lower_bounds"] is False
+    assert uncapped["token_inflation_multiplier"] == 4.39
+    assert uncapped["wall_latency_cost_multiplier"] == 3.44
+    gsm8k_uncapped = gate["thinking_ablation"]["uncapped_gsm8k_4_7000"]
+    assert gsm8k_uncapped["score_delta_on_minus_off"] == 0.0
+    assert gsm8k_uncapped["on_truncated_items"] == 0
+    assert gsm8k_uncapped["token_inflation_multiplier"] == 4.61
+    assert gsm8k_uncapped["wall_latency_cost_multiplier"] == 4.08
 
 
 def test_decree_citation_audit_and_grounded_grader_zero_fabricated_decrees_and_truncations():

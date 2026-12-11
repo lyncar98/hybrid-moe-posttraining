@@ -419,8 +419,8 @@ def is_valid_chilean_rut(body: str, verifier: str) -> bool:
     """Validate a Chilean RUT/RUN national ID using its official Modulo-11 check digit.
 
     Prevents false positives on ordinary hyphenated year/code ranges (e.g. `2023-2025`)
-    while deterministically catching real formatted (`12.345.678-5`) or unformatted
-    (`12345678-5`) Chilean national identification numbers.
+    while deterministically catching valid-format Modulo-11 IDs (such as the standard
+    example `12.345.678-5` or unformatted `12345678-5`).
     """
     digits = body.replace(".", "").strip()
     if not digits.isdigit() or not (7 <= len(digits) <= 8):
