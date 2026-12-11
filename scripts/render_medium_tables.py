@@ -416,17 +416,17 @@ def render_all() -> list[Path]:
         )
     )
 
-    # Table 4: Call-level vs End-to-End 7-Call Task Pass Rate & Cost per Successful Teacher Task
+    # Table 4: Call-level vs End-to-End 7-Call Task Pass Rate & Marginal GPU Cost per Successful Task
     outputs.append(
         render_table_card(
             out_path=FIGURES_DIR / "table4-task-level-7call-cost-breakdown.png",
-            title="Table 4 — Call-Level vs. End-to-End 7-Call Task Pass Rate & Cost per Successful Teacher Task",
-            subtitle="Live 64-course × 7-call workflow audit (448 calls, 1.23M tokens) on 1× AWS g7.2xlarge ($2.52/hr; evals/task-level-7call-64-courses-audit.json)",
+            title="Table 4 — Call-Level vs. End-to-End 7-Call Pass Rate & Marginal GPU Cost per Successful Task",
+            subtitle="Live 64-task sweep (16 courses × 4 variants = 448 calls) on 1× g7.2xlarge ($2.52/hr; 13.05s / $0.00914 interactive, 7.97s / $0.00558 batched)",
             headers=[
                 "Pass-Rate Basis (1 Outline + 6 Units)",
                 "Pass Rate",
-                "Interactive Cost / Task ($0.0103 raw)",
-                "4-Course Batch / Course ($0.0051 raw)",
+                "Interactive Marginal $/Task ($0.00914 raw)",
+                "4-Course Batch $/Course ($0.00558 raw)",
                 "What It Actually Measures",
             ],
             col_weights=[2.3, 1.3, 1.6, 1.6, 2.7],
@@ -435,41 +435,42 @@ def render_all() -> list[Path]:
                 [
                     ("Misapplied Single-Call Rate (Golden v2)", False),
                     ("90.97% (282 / 310)", False),
-                    ("$0.0113 (undercounts!)", False),
-                    ("$0.0056 (undercounts!)", False),
+                    ("$0.0100 ($0.0113 @ 14.65s)", False),
+                    ("$0.0061 (undercounts!)", False),
                     ("Wrong denominator: treats 1 LLM call as 1 complete 7-call teacher workflow", False),
                 ],
                 [
                     ("Naive 7-Call Independence (0.9097⁷)", False),
                     ("51.56%", False),
-                    ("$0.0200", False),
-                    ("$0.0099", False),
+                    ("$0.0177", False),
+                    ("$0.0108", False),
                     ("Analytical lower bound assuming all 7 calls fail independently at 90.97%", False),
                 ],
                 [
                     ("Sub-Suite Independence (0.9844 × 0.9271⁶)", False),
                     ("62.50%", False),
-                    ("$0.0165", False),
-                    ("$0.0082", False),
+                    ("$0.0146", False),
+                    ("$0.0089", False),
                     ("1 outline (63/64) × 6 usable units (356/384)⁶ if unit defects were uncorrelated", False),
                 ],
                 [
                     ("Measured End-to-End Teacher-Usable (n = 64)", True),
                     ("70.31% (45 / 64)", True),
-                    ("$0.0146 ($0.0130 @ 13.05s)", True),
-                    ("$0.0073 ($0.0079 @ 7.97s)", True),
-                    ("All 7 clean EOS (95.3%), 0 leaks (98.4%), 100% OAs + heading/body hours", True),
+                    ("$0.0130 (~$0.013)", True),
+                    ("$0.0079 (~$0.008)", True),
+                    ("5/16 courses 4/4 (cluster 95% CI [56.4%, 84.3%]); 445/448 calls clean EOS*", True),
                 ],
                 [
                     ("Strict Body-Footer Regex on All 6 Units", False),
                     ("18.75% (12 / 64)", False),
-                    ("$0.0549 ($0.0487 @ 13.05s)", False),
-                    ("$0.0272 ($0.0297 @ 7.97s)", False),
+                    ("$0.0487", False),
+                    ("$0.0298", False),
                     ("Requires body-line hour regex on all 6 units (heading-only hours rejected)", False),
                 ],
             ],
             footnote=(
-                "Empirical 70.31% (Wilson 95% CI [58.2%, 80.1%]) exceeds naive 62.50% independence because unit-plan hour omissions correlate within the same course offering."
+                "*Excludes the $60.48/day fixed cost of 1 always-warm g7.2xlarge pod (Part 3's total delivery cost includes idle floor). "
+                "The 3 non-EOS calls (3/448) hit max_tokens caps (1 outline @ 2,600, 2 units @ 3,200) rather than looping."
             ),
         )
     )

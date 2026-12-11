@@ -22,6 +22,8 @@ All code, raw evaluation JSONs, and weights are open-source:
 - **Scale-to-zero EKS gateway & vLLM serving benchmarks:** [`lyncar98/vllm-scale-to-zero-gateway`](https://github.com/lyncar98/vllm-scale-to-zero-gateway)
 - **Public weights & eval artifacts (`apache-2.0`):** [`ChatLPO/qwen36-chile-sft-v3-nvfp4`](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4)
 
+Here is how the model was built, how it delivers a verified 7-call teacher workflow at **`$0.0130` marginal GPU cost** (`$0.0079` batched), and the **five benchmark blind spots** we codified into open-source guards.
+
 ---
 
 ## Governed Data First: `classmind-sft-mixture-v3`
@@ -86,15 +88,19 @@ We benchmarked uncached throughput on `g7.2xlarge` (`vllm/vllm-openai:v0.34.0`, 
 
 Generating a 36-week Chilean annual curriculum is a **7-call workflow** (`1` annual outline + `6` parallel unit plans sharing `[system + normative_context + annual_outline]`). Because vLLM `0.34.0` snapshots recurrent **GatedDeltaNet** prefix state only on **`512`-token boundaries** ([`scripts/size_kv_cache.py`](https://github.com/lyncar98/vllm-scale-to-zero-gateway/blob/master/scripts/size_kv_cache.py)), sub-`512`-token system prompts got **`0.0%` cache hits**, whereas aligning shared context past `2,048` tokens (`4 × 512`) with a ~400 ms Unit-1 lead prefill yielded **`87.6%` cache hits** and **`99 ms` TTFT** (`8.4×` faster).
 
-### Fixing the Denominator in Cost per Successful Teacher Task (7 Calls ≠ 1 Item)
+### Fixing the Denominator in Marginal GPU Cost per Successful Task (7 Calls ≠ 1 Item)
 
-In [Part 3](https://medium.com/@lyndon.carlson/the-agent-is-the-workload-sizing-qwen3-6-for-real-agent-tasks-93b70093c886), we defined **cost per successful teacher task** as raw GPU cost divided by end-to-end task pass rate. In our first draft of this post, we divided a 7-call workflow's `$0.0103` raw GPU cost by Golden v2's **`90.97%` single-call per-item pass rate** (`$0.0113`).
+In [Part 3](https://medium.com/@lyndon.carlson/the-agent-is-the-workload-sizing-qwen3-6-for-real-agent-tasks-93b70093c886), we defined **cost per successful teacher task** as *total inference-delivery cost* divided by successful unique teacher tasks — keeping failed/retried runs *and* idle serving floor in the numerator. What an active benchmark measures directly is the **marginal GPU cost per successful task** (`raw_attempt_gpu_cost / task_pass_rate`); the gap between marginal cost and Part 3's total delivery cost is the **`$60.48/day` (`$2.52/hr × 24h`) fixed floor** of keeping 1 baseline Blackwell pod always warm.
 
-That mixed a **7-call numerator** with a **1-call denominator**: under naive call independence, `0.9097⁷ = 51.56%` (`$0.0200`/task) — and `6` of the `7` calls are unit plans! To replace single-call extrapolations with a real task denominator, we ran **`64` complete end-to-end 7-call workflows (`448` live calls, `1.23M` tokens across 16 held-out courses × 4 school variants)** on `g7.2xlarge` ([`evals/task-level-7call-64-courses-audit.json`](https://github.com/lyncar98/hybrid-moe-posttraining/blob/main/evals/task-level-7call-64-courses-audit.json)). A 7-call bundle counted as **teacher-usable** only if all 7 calls ended cleanly on `<|im_end|>`, leaked zero wrong-grade/regime OAs, produced a valid 6-unit 36-week outline, cited 100% of required OAs across all 6 units, and stated coherent pedagogical hours in each unit's heading or body:
+Even on marginal cost, our first draft made a denominator mistake: we divided a 7-call workflow's raw GPU cost by Golden v2's **`90.97%` single-call per-item pass rate**. Under naive call independence, `0.9097⁷ = 51.56%` — and `6` of the `7` calls are unit plans!
 
-![Table 4 — Call-Level vs. End-to-End 7-Call Task Pass Rate & Cost per Successful Teacher Task](./figures/table4-task-level-7call-cost-breakdown.png)
+To measure a real multi-call task denominator, we ran **`64` complete end-to-end 7-call workflows (`448` live calls, `1.23M` tokens across 16 held-out courses × 4 school variants)** on `g7.2xlarge` ([`evals/task-level-7call-64-courses-audit.json`](https://github.com/lyncar98/hybrid-moe-posttraining/blob/main/evals/task-level-7call-64-courses-audit.json), `13.05s` / `$0.00914` isolated mean; `7.97s` / `$0.00558` in 4-course waves). A 7-call bundle counted as **teacher-usable** only if all 7 calls ended cleanly on `<|im_end|>`, leaked zero wrong-grade/regime OAs, produced a valid 6-unit 36-week outline, cited 100% of required OAs across all 6 units, and stated coherent pedagogical hours in each unit's heading or body:
 
-Across 64 complete courses, **`45 / 64` (`70.31%`, Wilson 95% CI `[58.2%, 80.1%]`)** passed end-to-end (`95.31%` all-7 clean EOS; `98.44%` zero wrong-grade/regime leaks) — beating naive sub-suite independence (`62.50%`) because unit-hour omissions correlate by course. At `$2.52/hr`, that puts true **cost per successful 7-call teacher task** at **`$0.0146` (`~$0.015`) interactive** (`$0.0130` at the 64-task sweep's `13.05s` isolated mean) and **`$0.0073` per 36-week course** in 4-course waves. *(If a downstream parser rejects heading hours and demands body-footer hour regexes across all 6 units simultaneously, all-7 pass drops to `12 / 64 = 18.75%` [`$0.049–$0.055`/task] — which is why production parses heading-or-footer hours and Stage 2 RPO-DPO targets explicit footers.)*
+![Table 4 — Call-Level vs. End-to-End 7-Call Marginal GPU Cost per Successful Task](./figures/table4-task-level-7call-cost-breakdown.png)
+
+Across the 16 held-out courses (`4` variants each), **`45 / 64` (`70.31%`) tasks passed end-to-end** — **`5 / 16` courses passed all 4 variants**, `5` passed `3/4`, `4` passed `2/4`, `2` passed `1/4`, and `0 / 16` failed all 4 (**16-course cluster-adjusted 95% CI `[56.4%, 84.3%]`**), beating naive sub-suite independence (`62.50%`) because unit-hour omissions cluster by course. Across all `448` individual calls, **`445 / 448` (`99.33%`) ended cleanly on `<|im_end|>`**; the `3` tasks without all-7 clean EOS (`61 / 64 = 95.31%`) each had a single verbose call hit its `max_tokens` cap (`1` TP outline at `2,600` tokens, `2` Unit-2 plans at `3,200` tokens) rather than looping.
+
+At `$2.52/hr`, **marginal GPU cost per successful 7-call teacher task** is **`$0.0130` (`~$0.013`) interactive** and **`$0.0079` (`~$0.008`) per 36-week course** in 4-course waves. *(If a downstream parser rejects heading hours and demands body-footer hour regexes across all 6 units simultaneously, all-7 pass drops to `12 / 64 = 18.75%` [`$0.0487` / `$0.0298`] — which is why production parses heading-or-footer hours and Stage 2 RPO-DPO targets explicit footers.)*
 
 ### Shared-Queue Cold Scale-Out Against a 193s–283s Boot
 
@@ -125,4 +131,4 @@ python scripts/benchmark_vllm_serving.py --reference-report
 pytest -q gateway/tests/test_benchmark_vllm_serving.py
 ```
 
-And on a single 32 GiB Blackwell GPU (`g7.2xlarge`), [`ChatLPO/qwen36-chile-sft-v3-nvfp4`](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4) serves directly under `vLLM >= 0.34.0` — citing real Chilean curriculum law, calling strict MCP tools at `100%`, delivering a verified 7-call teacher workflow for **`~$0.015`** (`$0.0073` batched), and stopping when it's done.
+And on a single 32 GiB Blackwell GPU (`g7.2xlarge`), [`ChatLPO/qwen36-chile-sft-v3-nvfp4`](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4) serves directly under `vLLM >= 0.34.0` — citing real Chilean curriculum law, calling strict MCP tools at `100%`, delivering a verified 7-call teacher workflow at **`$0.0130` marginal GPU cost** (`$0.0079` batched), and stopping when it's done.
