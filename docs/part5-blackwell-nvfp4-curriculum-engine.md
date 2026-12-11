@@ -4,7 +4,7 @@
 
 ---
 
-If you read our last post — *"We fine-tuned a 35B model and it forgot how to stop talking"* — you remember the humiliation.
+If you read our last post — [*"We fine-tuned a 35B model and it forgot how to stop talking"*](https://medium.com/@lyndon.carlson/we-fine-tuned-a-35b-model-and-it-forgot-how-to-stop-talking-990a0e2edcc4) (Part 4 of our [AWS Custom-Model Inference & Post-Training series](https://medium.com/@lyndon.carlson/plan-my-whole-year-the-request-that-made-us-build-our-own-model-18d82c57751a)) — you remember the humiliation.
 
 We had taken a 35-billion-parameter Mixture-of-Experts model, poured 50,000 rows of raw markdown and un-templated text into QLoRA, slapped naive DPO on top, and proudly deployed a model that **forgot what `<|im_end|>` meant**. Ask it for a Chilean 7th-grade math rubric and it would write the rubric, invent three extra units, spiral into an existential monologue about formative assessment, and slam head-first into `max_tokens`.
 

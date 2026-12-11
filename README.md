@@ -103,11 +103,13 @@ Mixed-precision allocation across the 40 hybrid layers (`30` GatedDeltaNet + `10
 
 - **Public Model Weights & Model Card:** [`ChatLPO/qwen36-chile-sft-v3-nvfp4`](https://huggingface.co/ChatLPO/qwen36-chile-sft-v3-nvfp4) (plus Run 1 post-mortem artifact [`ChatLPO/qwen36-35b-a3b-travel-latam-mixed-qlora`](https://huggingface.co/ChatLPO/qwen36-35b-a3b-travel-latam-mixed-qlora))
 - **Serving Infrastructure & Scale-to-Zero Gateway:** [`lyncar98/vllm-scale-to-zero-gateway`](https://github.com/lyncar98/vllm-scale-to-zero-gateway)
-- **Medium Engineering Series:**
+- **Medium Engineering Series & Technical Articles:**
   1. [“Plan My Whole Year”: The Request That Made Us Build Our Own Model](https://medium.com/@lyndon.carlson/plan-my-whole-year-the-request-that-made-us-build-our-own-model-18d82c57751a)
-  2. [Before Our First Token: Building Inference That's Safe to Turn On](https://medium.com/@lyndon.carlson/before-our-first-token-building-inference-thats-safe-to-turn-on-dfa3d7df6a40)
-  3. *The Agent Is the Workload: Sizing Qwen3.6 for Real Agent Tasks*
-  4. *We fine-tuned a 35B model and it forgot how to stop talking*
+  2. [Before Our First Token: Building Inference That’s Safe to Turn On](https://medium.com/@lyndon.carlson/before-our-first-token-building-inference-thats-safe-to-turn-on-dfa3d7df6a40)
+  3. [The Agent Is the Workload: Sizing Qwen3.6 for Real Agent Tasks](https://medium.com/@lyndon.carlson/the-agent-is-the-workload-sizing-qwen3-6-for-real-agent-tasks-93b70093c886)
+  4. [We fine-tuned a 35B model and it forgot how to stop talking](https://medium.com/@lyndon.carlson/we-fine-tuned-a-35b-model-and-it-forgot-how-to-stop-talking-990a0e2edcc4)
+  5. [Part 5: Stopping on a Dime, Refusing Fake Laws, and Running in 4-Bit on One $2.52/hr Blackwell GPU](./docs/part5-blackwell-nvfp4-curriculum-engine.md)
+  - *Related evaluation & governance background:* [Everyone Is Building AI Agents. Almost Nobody Is Evaluating Them Correctly.](https://medium.com/@lyndon.carlson/everyone-is-building-ai-agents-almost-nobody-is-evaluating-them-correctly-2e6e0e3a426d) · [Who Owns AI After It Ships?](https://medium.com/@lyndon.carlson/who-owns-ai-after-it-ships-9e17c58cee8f) · [Kimi K3 is not the story. China is rewriting the economics of frontier AI](https://medium.com/@lyndon.carlson/kimi-k3-is-not-the-story-china-is-rewriting-the-economics-of-frontier-ai-ce59d8f3c69e)
 
 ## License
 
