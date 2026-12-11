@@ -67,7 +67,7 @@ That shrank weights **`3.07×` (`71.93 GB` → `21.81 GiB`)**, leaving **`187,78
 ![Table 2 — Thinking Mode Ablation on g7.2xlarge: Right-Censored 2K Cap vs. Uncapped 7K Budget](./figures/table2-thinking-2k-vs-7k-ablation.png)
 
 Uncapping separated two hard findings from small-sample noise (`audit_thinking_ablation()`):
-1. **The 2K ratios were right-censored lower bounds, and GSM8K was pure budget starvation:** Four thinking runs hit the 2,048-token ceiling. At `7,000` tokens, all **`4 / 4` (`100%`) GSM8K problems passed** (`gsm8k-2` needed `3,330` tokens and `26.43s` vs. `326` tokens and `3.45s` with thinking off — **`4.61×` tokens**).
+1. **The 2K ratios were right-censored lower bounds, and GSM8K was pure budget starvation:** Four thinking runs hit the 2,048-token ceiling. At `7,000` tokens, all **`4 / 4` (`100%`) GSM8K problems passed** (`gsm8k-2` needed `3,330` tokens and `26.43s` vs. `326` tokens and `3.45s` with thinking off — **`10.2×` tokens** on that item, **`4.61×` across all four GSM8K items**).
 2. **`-5.78 pp` on `n = 16` sits inside a single item (`1 / 16 = 6.25 pp`):** Thinking-off scored `15.30 / 16 = 95.625%` (computed directly, not copied from Golden v2's `296.42 / 310 = 95.62%`) vs. `14.375 / 16 = 89.84%` with thinking on, while binary pass rate **tied at `13 / 16` (`81.25%`)**. Whether long `<think>` chains nudge an `enable_thinking=False` fine-tune toward adjacent-grade OA drift is a preliminary observation for a larger sample (`directional_within_single_item_noise`). Operationally, **paying `4.39×` tokens and `3.44×` latency/cost for `13 / 16` vs. `13 / 16` accuracy already settles `enable_thinking: false` in production.**
 
 ---
@@ -114,7 +114,7 @@ By `t = 193s`, the warm pod has already finished 24 courses and claimed wave 7, 
 
 ## Reproduce Every Audit and Benchmark Yourself
 
-Every audit and benchmark runs on Python 3.11+ stdlib with zero GPU required:
+Every audit and benchmark runs in pure Python, no GPU required:
 
 ```bash
 # 1. Closed-world MINEDUC decree verification, paired McNemar/Wilson gates, uncapped 7K thinking & PII audits
